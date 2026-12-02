@@ -1,0 +1,9 @@
+# Зоны владельцев. Работает как блокировка, только если для main включена защита ветки
+# с «Require review from Code Owners» (Settings → Branches). Описание зон — в AGENTS.md.
+/cheesecake.html            @kanevsky
+/assets/js/cheesecake.js    @kanevsky
+/assets/css/cheesecake.css  @kanevsky
+/images/cheesecake/         @kanevsky
+/AGENTS.md                  @kanevsky
+/CLAUDE.md                  @kanevsky
+/.github/CODEOWNERS         @kanevsky
