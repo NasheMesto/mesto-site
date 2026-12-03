@@ -7,6 +7,7 @@
 - `manager.nashemesto.com` — кабинет команды и продажа билетов (см. `tools/TICKETS.md`).
 
 ## Аналитика
+- Посещения считает Cloudflare Web Analytics (с 3 декабря 2026, PR #3): скрипт `beacon.min.js` перед `</body>` на каждой странице. Новую страницу без него статистика не увидит. Смотреть: Cloudflare → Web Analytics → nashemesto.com.
 - Google Analytics и Tag Manager не подключены.
 - На страницах стоит тег Google Ads, на `visit.html` ещё пиксель OpenAI Ads (`assets/js/openai-ads.js`).
 
