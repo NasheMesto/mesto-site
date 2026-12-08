@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="../images/mesto-chicken-icon.svg">
+<link rel="canonical" href="https://nashemesto.com/events/dreams-artists.html">
+<meta name="description" content="MESTO Dreams, 27 December 2026: open call for artists. A dream advent-calendar wall with 27 doors on Koh Phangan.">
+<meta property="og:title" content="MESTO Dreams · Open call: the dream advent calendar">
+<meta property="og:description" content="27 doors, 27 tiny dreams by Phangan artists. Apply by filling in a short form.">
+<meta property="og:image" content="https://nashemesto.com/assets/dreams/advent/wall.jpg">
+<meta property="og:type" content="website"><meta property="og:url" content="https://nashemesto.com/events/dreams-artists.html">
+<meta name="twitter:card" content="summary_large_image">
+<title>MESTO Dreams · Open call for artists</title>
+<link rel="stylesheet" href="../assets/dreams/style.css?v=20261208-1">
+<style>
+body{background:#161719}
+body:before{content:'';position:fixed;inset:0;z-index:-2;background:url('../assets/dreams/graphite-light.png') 62% center/cover no-repeat;opacity:.9}
+body:after{content:'';position:fixed;inset:0;z-index:-1;background:linear-gradient(180deg,#16171966,#161719cc 60%,#161719ee)}
+.header{height:auto;min-height:96px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:16px;padding-top:14px;padding-bottom:14px}
+.header .language{justify-self:end}
+.head-logo img{display:block;width:clamp(150px,24vw,260px);height:auto}
+.language{gap:2px}
+.language button{font-size:15px;letter-spacing:1px;padding:6px 8px;min-width:0;font-weight:700;color:#c9c6cc}
+.language button:hover{color:#fff}
+.call-hero{text-align:center;padding:26px 0 0}
+.call-hero .logo{display:block;width:min(520px,82vw);height:auto;margin:0 auto}
+.call-hero .meta{font-size:14px;font-weight:700;letter-spacing:2px;margin:14px 0 0;color:#e9e4ee}
+.call{max-width:760px;margin:0 auto;padding-bottom:72px}
+.call h1{font-size:clamp(30px,4.6vw,46px);line-height:1.1;letter-spacing:-1px;margin:28px 0 24px;font-weight:900}
+.call p,.call li{color:#e6e3e8;font-size:18px;line-height:1.6}
+.call p{margin:0 0 18px}
+.call strong{color:#fff}
+.call h1{background:linear-gradient(180deg,#e3f4ff 0%,#fff3d6 50%,#ffe2f0 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.call p>strong.tint-b{color:#d9f1ff}.call p>strong.tint-p{color:#ffdfee}.call p>strong.tint-g{color:#ffecbf}
+.mesto-word.tint-b{color:#e2f4ff}.mesto-word.tint-p{color:#ffe4f1}.mesto-word.tint-g{color:#fff0cc}
+.brand{background:linear-gradient(100deg,#e6f5ff,#fff2d4 45%,#ffe4f1);-webkit-background-clip:text;background-clip:text;color:transparent}.brand span{color:#e9e4ee}
+.call ul{padding-left:22px;margin:0 0 26px}
+.call li{margin-bottom:8px}
+.call figure{margin:30px 0;border-radius:6px;overflow:hidden;box-shadow:0 18px 50px #0007;border:1px solid #ffffff1f}
+.call figure img{display:block;width:100%;height:auto}
+.call figure{position:relative}
+.call figure:after{content:'MESTO';position:absolute;right:14px;bottom:10px;font:900 18px/1 Cabinet,Arial,sans-serif;letter-spacing:-.5px;color:#fff3d9;opacity:.5;text-shadow:0 1px 6px #0008;pointer-events:none}
+@media(max-width:600px){.call figure:after{font-size:14px;right:10px;bottom:8px}}
+.call .apply{display:inline-flex;margin:6px 0 118px;color:#171819;background:#f7f5ef;border-color:#f7f5ef;position:relative;isolation:isolate;transform-origin:50% 20%;border-radius:3px;
+ transition:transform .25s ease,background .18s,border-color .18s,color .18s,text-shadow .18s}
+.call .apply:hover{background:#fff}
+.call .apply:before{content:'';position:absolute;z-index:-1;left:-6%;top:-8%;width:112%;height:250%;pointer-events:none;transform-origin:50% 0;opacity:0;
+ background:url(../assets/dreams/advent/melted-button.webp) 0 0/100% 100% no-repeat;transition:opacity .25s ease}
+.call .apply.melted,.call .apply.melted:hover{transform:scale(1.14);color:#fff;background:transparent;border-color:transparent;text-shadow:0 1px 10px #000c;animation:apply-pop .55s cubic-bezier(.3,0,.3,1)}
+.call .apply.melted:before{opacity:1;animation:wax-in .7s cubic-bezier(.3,0,.3,1)}
+@keyframes apply-pop{0%{transform:scale(1)}35%{transform:scale(1.24)}60%{transform:scale(1.08)}80%{transform:scale(1.17)}100%{transform:scale(1.14)}}
+@keyframes wax-in{0%{opacity:0;transform:scale(1.04,.6)}25%{opacity:1}40%{transform:scale(.97,1.14)}62%{transform:scale(1.02,.94)}82%{transform:scale(.995,1.03)}100%{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.call .apply.melted,.call .apply.melted:before{animation:none}}
+#stasik-peek,#nastya-peek{position:fixed;bottom:-3vh;width:min(46vw,330px);height:auto;z-index:60;pointer-events:none;transition:transform .32s cubic-bezier(.4,0,.6,1)}
+#stasik-peek{right:0;transform-origin:100% 100%;transform:translateX(115%) rotate(25deg)}
+#nastya-peek{left:0;transform-origin:0 100%;transform:translateX(-115%) rotate(-25deg)}
+#stasik-peek.on{transform:translateX(14%) rotate(-9deg);transition:transform .5s cubic-bezier(.3,1.6,.5,1)}
+#nastya-peek.on{transform:translateX(-14%) rotate(9deg);transition:transform .5s cubic-bezier(.3,1.6,.5,1)}
+.stasik,.nastya{cursor:pointer;text-decoration:underline dotted;text-underline-offset:4px;text-decoration-thickness:1px}
+.para-drop{position:fixed;top:0;left:0;pointer-events:none;z-index:55;will-change:transform;transform-origin:50% 0}
+.para-drop canvas{display:block;image-rendering:pixelated;pointer-events:auto;cursor:pointer}
+.para-squish{transform-origin:50% 75%}
+.para-squish.boing{animation:boing .5s cubic-bezier(.3,0,.3,1)}
+@keyframes boing{0%{transform:none}22%{transform:scale(1.13,.84)}48%{transform:scale(.93,1.09)}72%{transform:scale(1.04,.97)}100%{transform:none}}
+.para-say{position:absolute;left:100%;top:46%;margin-left:6px;white-space:nowrap;background:#fff;color:#171819;font:700 13px/1.25 ui-monospace,Menlo,monospace;padding:6px 9px;border-radius:2px;box-shadow:3px 3px 0 #000;opacity:0;transform:scale(.6);transform-origin:0 50%;transition:opacity .12s,transform .18s cubic-bezier(.3,1.7,.5,1);pointer-events:none}
+.para-say.left{left:auto;right:100%;margin:0 6px 0 0;transform-origin:100% 50%}
+.para-say.on{opacity:1;transform:none}
+.mesto-word{cursor:pointer}
+#pony-run{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:50}
+.call a.link{text-decoration:underline;text-underline-offset:4px}
+.call .end{color:#b8b8b9;font-size:16px}
+[data-lang-block][hidden]{display:none}
+@media(max-width:600px){.wrap{padding-left:22px;padding-right:22px}.call p,.call li{font-size:17px}.call-hero{padding-top:18px}.header{gap:8px}.brand{font-size:22px}}
+</style>
+<link rel="preload" as="image" href="../assets/dreams/advent/melted-button.webp">
+</head>
+<body>
+<header class="header wrap">
+ <a class="brand" href="https://nashemesto.com/">MESTO<span>KOH PHANGAN</span></a>
+ <a class="head-logo" href="dreams-2026-12-27.html"><img src="../assets/dreams/dreams-logo-v3.webp" alt="MESTO Dreams" width="1987" height="800"></a>
+ <div class="language" role="group" aria-label="Language">
+  <button aria-pressed="false" data-lang="en">EN</button><button aria-pressed="false" data-lang="ua">UA</button><button aria-pressed="true" data-lang="ru">RU</button>
+ </div>
+</header>
+<main id="main">
+ <div class="call-hero wrap">
+  <p class="meta">27.12.2026 · 16:00–02:00 · KOH PHANGAN</p>
+ </div>
+
+ <article class="call wrap" data-lang-block="en" lang="en" hidden>
+  <h1>Dreams. An advent calendar from a dream. Open call for artists</h1>
+  <p>On 27 December, 16:00–02:00, MESTO celebrates the New Year its own way, with a dream party called “Dreams”: an exhibition, lots of interactive attractions, music, all in a pink, blue and violet haze. This time the line between a party, an art object and an exhibition will be erased completely.</p>
+  <p>And of course, because you love it and so do we, we’re once again making a collective exhibition from MESTO as an art community, which means from all of us. This time it will be a big <strong>advent-calendar wall</strong>. About 2×1 metres, 27 tiny houses with little doors, one for each day until the party, or for no reason at all. Only the numbers on the doors work like in a dream: sort of a number, sort of some weird squiggle. We’ll invent our numbers together at the meetups.</p>
+  <figure><img src="../assets/dreams/advent/wall.jpg" alt="The advent wall: painted cardboard boxes with open doors lit by fairy lights on a black wall" loading="lazy" width="1600" height="900"></figure>
+  <p><strong>What goes inside.</strong> Behind each door is your own tiny amazing story or joke. A diorama of cucumber dolls, a micro light installation, a set of beautifully arranged twigs and stones, the nest of a rare Phangan pigeon, a photo of your favourite body part, sound, a voodoo doll made of bubble wrap, a pile of notes that each smell different, a poem on squared paper in a frame: anything that makes a guest open your door and be amazed. The theme is dreams, daydreams and half-asleep hallucinations. Basically, something that makes everyone see the light.</p>
+  <p><strong>The box.</strong> Roughly 20, 25 and 35 cm, and all a little different: we’ll mostly glue them ourselves and find a few. We build them together: every Sunday we host making evenings at MESTO, like our canvas painting nights. Together we’ll sculpt, glue boxes, build installations, cross-pollinate each other’s ideas, invent gags and collaborate. If you can’t make it, you can take a box, or just its measurements, home.</p>
+  <p><strong>The wall.</strong> We paint the wall black and hot-glue a snake of fairy lights across it. Each box is glued to the wall open side down, with a little door cut into its bottom, so the inside is lit by the lights on the wall. The boxes vary a little in size and height, to give the wall a rhythm, like a very dense one-storey town.</p>
+  <figure><img src="../assets/dreams/advent/box.jpg" alt="One box cut open: the fairy lights on the wall light up its inside" loading="lazy" width="1600" height="900"></figure>
+  <p><strong>The outside.</strong> You paint the outside of your own box, and if you like, and agree with your neighbours, you can add your own touches to other boxes, near and far, so the rhythm flows and it all feels like one dream. Shared outside palette: black, pink, blue, turquoise-violet-beige. A rainbow haze in the dark.</p>
+  <p><strong>Photo spot.</strong> The wall will be one of the main objects of the night and, of course, our main photo spot.</p>
+  <p><strong>Deadline.</strong> We need the finished boxes by 25 December, so there’s time to hang them and polish every little detail.</p>
+  <p><strong>What you get:</strong></p>
+  <ul>
+   <li>materials and curation from <span class="stasik" tabindex="0">Stasik</span> and <span class="nastya" tabindex="0">Nastya</span>;</li>
+   <li>your name and a QR code on a plate inside your door;</li>
+   <li>an <a class="link" href="https://www.youtube.com/watch?v=9AqDn3sMVDA" target="_blank" rel="noopener">NFC chip tag</a> inside your box: guests tap it with their phone and land on your website, Instagram, TikTok or a YouTube rickroll. We also count how many times your chip was scanned, so after the night you’ll know how many people looked into your dream;</li>
+   <li>free entry to Dreams, of course;</li>
+   <li>your piece can be sold: you set the price, MESTO adds its 30% on top, and the calendar stays up and on sale until the end of January;</li>
+   <li>we feature you on MESTO’s channel, Instagram and community chat before and after the event;</li>
+   <li>great company of the most vibey artists on Phangan, which is really why we at MESTO do all this every time.</li>
+  </ul>
+  <p><strong>How to join.</strong> There are only 27 doors. If you want in, fill in a short form: a couple of lines about your idea, if you already have one, and a link to your work, if we haven’t met. It’s actually fun to fill in.</p>
+  <a class="button apply" href="https://forms.gle/QipNamNvpjiPiKcAA" target="_blank" rel="noopener">Fill in the form</a>
+  <p class="end">Everything about the event: <a class="link" href="dreams-2026-12-27.html">MESTO Dreams</a>. Questions: DM <a class="link" href="https://t.me/Nashemesto_kpg" target="_blank" rel="noopener">@Nashemesto_kpg</a>. We’re waiting for your dream 😌</p>
+ </article>
+
+ <article class="call wrap" data-lang-block="ua" lang="uk" hidden>
+  <h1>Dreams. Адвент-календар зі сну. Open call для художників</h1>
+  <p>27 грудня, 16:00–02:00, МЕСТО святкує Новий рік по-своєму: вечіркою-сном «Dreams». Виставка, купа інтерактивних атракціонів, музика, і все в рожево-блакитно-фіолетовому серпанку. Межу між тусовкою, арт-об’єктом і виставкою цього разу ми зітремо.</p>
+  <p>І звісно, бо це подобається і вам, і нам, ми знову робимо колективну виставку від МЕСТО як від арт-спільноти, тобто від нас із вами. І цього разу це буде велика <strong>стіна-адвент-календар</strong>. Приблизно 2×1 метри, 27 мінібудиночків із дверцятами, за кількістю днів до свята або взагалі пофіг чому. Тільки цифри на дверцятах як уві сні: наче цифра, а наче якась фігня. Свої цифри ми вигадаємо разом із вами на зустрічах.</p>
+  <figure><img src="../assets/dreams/advent/wall.jpg" alt="Стіна-адвент-календар: розписані картонні коробки з відчиненими дверцятами, підсвічені гірляндою на чорній стіні" loading="lazy" width="1600" height="900"></figure>
+  <p><strong>Що всередині.</strong> За кожними дверцятами твоя маленька дивовижна історія або жарт. Діорама з ляльок з огірків, світлова мікроінсталяція, гарно розкладені гілочки й камінці, гніздо рідкісного панганського голуба, фото улюбленої частини тіла, звук, лялька вуду з пухирчастої плівки, купа записок, кожна зі своїм запахом, вірш на аркуші в клітинку в рамці: усе, що змусить глядача відчинити твої дверцята й здивуватися. Тема: сни, фантазії наяву, напівсонні галюцинації. Загалом так, щоб усі прозріли.</p>
+  <p><strong>Коробка.</strong> Приблизно 20, 25 і 35 см, і всі трохи різні: здебільшого склеїмо їх самі, якісь знайдемо. Збиратимемо разом: щонеділі влаштовуємо в МЕСТО складальні вечори, як із розписом полотен. Разом ліпитимемо скульптури, клеїтимемо коробки, збиратимемо інсталяції, запилюватимемося ідеями одне одного, вигадуватимемо приколи й колаборуватимемо. Якщо не вийде прийти, можна взяти коробку або її розміри додому.</p>
+  <p><strong>Стіна.</strong> Саму стіну ми пофарбуємо в чорний і клейовим пістолетом прокладемо по ній змійку з ялинкової гірлянди. Коробки ми приклеюватимемо до стіни відкритим боком і прорізатимемо в дні дверцята, щоб усередині її освітлювала гірлянда на стіні. Коробки на стіні трохи гулятимуть за розміром і висотою, щоб був цікавий ритм, як у дуже щільному одноповерховому містечку.</p>
+  <figure><img src="../assets/dreams/advent/box.jpg" alt="Одна коробка в розрізі: гірлянда на стіні освітлює її зсередини" loading="lazy" width="1600" height="900"></figure>
+  <p><strong>Зовні.</strong> Кожен розписує свою коробку зовні, а за бажанням і домовленістю можна додати своїх елементів на інші коробки, сусідні й дальні, для класного ритму і щоб усе здавалося одним сном. Спільна палітра зовні: чорний, рожевий, блакитний, бірюзово-фіолетово-бежевий. Райдужний серпанок у темряві.</p>
+  <p><strong>Фотозона.</strong> Ця стіна буде одним із головних об’єктів вечора і, звісно, нашою головною фотозоною.</p>
+  <p><strong>Термін.</strong> Із готовими коробками нам із вами треба бути до 25 грудня, щоб устигнути повісити й довести до ладу всі дрібниці.</p>
+  <p><strong>Що ти отримуєш:</strong></p>
+  <ul>
+   <li>матеріали й кураторство від <span class="stasik" tabindex="0">Стасика</span> і <span class="nastya" tabindex="0">Насті</span>;</li>
+   <li>ім’я і QR на табличці всередині твоїх дверцят;</li>
+   <li><a class="link" href="https://www.youtube.com/watch?v=9AqDn3sMVDA" target="_blank" rel="noopener">NFC-мітку</a> всередині коробочки: гості підносять телефон і потрапляють до тебе на сайт, в інстаграм, тікток або на ютуб із рікролом. А ще ми порахуємо, скільки разів твою мітку відсканували, і після вечора ти дізнаєшся, скільки людей зазирнуло у твій сон;</li>
+   <li>звісно, безкоштовний вхід на Dreams;</li>
+   <li>роботу можна продати: ціну ставиш ти, МЕСТО додає до неї свої 30% зверху, календар висить і продається до кінця січня;</li>
+   <li>розповідаємо про тебе в каналі, інстаграмі й «Нашому чаті» МЕСТО до і після події;</li>
+   <li>чудову компанію найвайбовіших артистів на Пангані, а це взагалі-то те, заради чого ми в МЕСТО щоразу все це затіваємо.</li>
+  </ul>
+  <p><strong>Як потрапити.</strong> Дверцят усього 27. Якщо хочеш із нами, заповни коротку форму: пару рядків про ідею, якщо вона вже є, і посилання на свої роботи, якщо ми не знайомі. Її насправді прикольно заповнювати.</p>
+  <a class="button apply" href="https://forms.gle/QipNamNvpjiPiKcAA" target="_blank" rel="noopener">Заповнити форму</a>
+  <p class="end">Усе про подію: <a class="link" href="dreams-2026-12-27.html">MESTO Dreams</a>. Питання пиши в особисті <a class="link" href="https://t.me/Nashemesto_kpg" target="_blank" rel="noopener">@Nashemesto_kpg</a>. Чекаємо на твій сон 😌</p>
+ </article>
+
+ <article class="call wrap" data-lang-block="ru" lang="ru">
+  <h1>Dreams. Адвент-календарь из сна. Open call для художников</h1>
+  <p>27 декабря, 16:00–02:00, МЕСТО празднует Новый год по-своему, вечеринкой-сном «Dreams»: выставка, много интерактивных аттракционов, музыка, всё в розово-голубо-фиолетовой дымке. Границу между тусовкой, арт-объектом и выставкой в этот раз мы сотрём.</p>
+  <p>И конечно, потому что и вам, и нам всем это нравится, мы опять делаем коллективную выставку от МЕСТО как от арт-сообщества, то есть от нас с вами. И в этот раз это будет большая <strong>стена-адвент-календарь</strong>. Примерно 2×1 метра, 27 минидомиков с дверкой, по числу дней до праздника или пофигу вообще почему. Только цифры на дверках как во сне: вроде цифра, а вроде хрень какая-то. Свои цифры мы вместе с вами придумаем на встречах.</p>
+  <figure><img src="../assets/dreams/advent/wall.jpg" alt="Стена-адвент-календарь: расписанные картонные коробки с открытыми дверками, подсвеченные гирляндой на чёрной стене" loading="lazy" width="1600" height="900"></figure>
+  <p><strong>Что внутри.</strong> За каждой дверцей твоя маленькая удивительная история или шутка. Диорама из кукол из огурцов, световая микроинсталляция, набор красиво разложенных веток и камней, гнездо панганского редкого голубя, фото любимой части тела, звук, вуду-кукла из пупырчатой плёнки, куча записок, каждая со своим запахом, стихотворение на листе в клетку в рамке: всё, что заставит зрителя открыть твою дверцу и удивиться. Тема: сны, фантазии наяву, полусонные галлюцинации. В общем, так, чтоб все прозрели.</p>
+  <p><strong>Коробка.</strong> Примерно 20, 25 и 35 см, и все немножко разные: в основном склеим их сами, кое-какие найдём. Собирать будем вместе: каждое воскресенье устраиваем в МЕСТО сборочные вечера, как с росписью холстов. Будем вместе лепить скульптуры, клеить коробки, собирать инсталляции, переопыляться идеями друг друга, придумывать приколы и коллаборировать. Если не получится прийти, можно будет взять коробку или её размеры домой.</p>
+  <p><strong>Стена.</strong> Саму стену мы покрасим в чёрный и на клей-пистолет проложим по ней змею из ёлочной гирлянды. Коробки мы будем приклеивать к стене открытой стороной и прорезать в дне коробки дверку, чтоб внутри её освещал свет гирлянды на стене. Коробки на стене будут чуть-чуть гулять по размеру и высоте, чтоб создавать интересный ритм, как очень плотный одноэтажный городок.</p>
+  <figure><img src="../assets/dreams/advent/box.jpg" alt="Одна коробка в разрезе: гирлянда на стене освещает её изнутри" loading="lazy" width="1600" height="900"></figure>
+  <p><strong>Снаружи.</strong> Каждый расписывает свою коробку снаружи, а по желанию и договорённости можно добавить своих элементов на другие коробки, соседние и дальние, для клёвого ритма и чтоб всё казалось единым сном. Общая палитра снаружи: чёрный, розовый, голубой, бирюзово-фиолетово-бежевый. Радужная дымка в темноте.</p>
+  <p><strong>Фотозона.</strong> Сама эта стена будет одним из самых главных объектов, и, разумеется, она станет нашей главной фотозоной.</p>
+  <p><strong>Срок.</strong> С уже готовыми коробками нам с вами надо быть к 25 декабря, чтоб успеть повесить и довылизать все мелочи.</p>
+  <p><strong>Что ты получаешь:</strong></p>
+  <ul>
+   <li>материалы и кураторство от <span class="stasik" tabindex="0">Стасика</span> и <span class="nastya" tabindex="0">Насти</span>;</li>
+   <li>имя и QR на табличке внутри на твоей дверце;</li>
+   <li><a class="link" href="https://www.youtube.com/watch?v=9AqDn3sMVDA" target="_blank" rel="noopener">NFC-чип-метку</a> внутри коробочки: гости подносят телефон и отправляются к тебе на сайт, в инстаграм, тикток или на ютуб с рикроллом. А ещё мы посчитаем, сколько раз твой чип отсканировали, и после вечера ты узнаешь, сколько людей заглянуло в твой сон;</li>
+   <li>конечно, бесплатный вход на Dreams;</li>
+   <li>работу можно продать: цену ставишь ты, МЕСТО прибавляет к ней свои 30% сверху, календарь висит и продаётся до конца января;</li>
+   <li>рассказываем о тебе в канале, инстаграме и «Нашем чате» МЕСТО до и после события;</li>
+   <li>отличную компанию всех вайбовых артистов на Пангане, а это вообще-то то, ради чего мы в МЕСТО каждый раз всё это затеваем.</li>
+  </ul>
+  <p><strong>Как попасть.</strong> Дверец всего 27. Если ты хочешь с нами, заполни короткую форму: пару строк об идее, если уже есть, и ссылку на свои работы, если мы не знакомы. Её на самом деле прикольно заполнять.</p>
+  <a class="button apply" href="https://forms.gle/QipNamNvpjiPiKcAA" target="_blank" rel="noopener">Заполнить форму</a>
+  <p class="end">Всё про событие: <a class="link" href="dreams-2026-12-27.html">MESTO Dreams</a>. Вопросы в личку <a class="link" href="https://t.me/Nashemesto_kpg" target="_blank" rel="noopener">@Nashemesto_kpg</a>. Ждём твой сон 😌</p>
+ </article>
+</main>
+<footer class="wrap"><a class="brand" href="https://nashemesto.com/">MESTO</a><span>MESTO Dreams · 27.12.2026</span></footer>
+<script>
+(function(){
+ var langs=['en','ua','ru'];
+ function set(l,push){
+  if(l==='uk')l='ua';
+  if(langs.indexOf(l)<0)l='ru';
+  document.querySelectorAll('[data-lang-block]').forEach(function(b){b.hidden=b.getAttribute('data-lang-block')!==l});
+  document.querySelectorAll('.language button').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.lang===l?'true':'false')});
+  document.documentElement.lang=l==='ua'?'uk':l;
+  if(push)history.replaceState(null,'','#'+l);
+ }
+ document.querySelectorAll('.language button').forEach(function(b){b.addEventListener('click',function(){set(b.dataset.lang,true)})});
+ set((location.hash||'').slice(1).toLowerCase(),false);
+})();
+</script>
+<script>
+(function(){
+ var reduce=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+ // --- pixel unicorn ---
+ var PAL={W:'#fff7fb',S:'#e2d3ea',R:'#ff5a7a',O:'#ffa14a',Y:'#ffe14d',G:'#6fe28a',B:'#5ab8ff',V:'#b07cff',H:'#ffd36e',K:'#1b1420',P:'#ff7fae',F:'#9a86b0',E:'#ffffff',C:'#fffaf0',c:'#e3d6bf',D:'#ff3b3b',A:'#ffb020',T:'#d0683a',t:'#8f4424'};
+ // pony with a mad chicken in a flowerpot on its back
+ var BODY=[
+ '........D.D...............',
+ '.......DDDD............H..',
+ '......CCCCCC..........HH..',
+ '.....CEEECCCAA.......HH...',
+ '.....CEKECCCAAA.....HH....',
+ '..cc.CEEECCCA......HH.....',
+ '...ccCCCCCCcc....RWWWEK...',
+ '....TTTTTTTTT...ROWEEEWW..',
+ '.....tTTTTTt...ROYWEEKEWW.',
+ '.....tTTTTTt..ROYGWEEEEWWP',
+ '......tTTTt..OYGBWWWWWWWWP',
+ 'RO..WWWWWWWWWYGBVWWWWWWS..',
+ 'OYG.WWWWWWWWWWBVWWWW.PP...',
+ '.YGBWWWWWWWWWWWWWW...P....',
+ '..BVWWWWWWWWWWWWWS........',
+ '...VSWWWWWWWWWWWSS........'];
+ var LEGS_A=['.....WW.......WW..........','....WW.........WW.........','...WW...........WW........','...FF............FF.......'];
+ var LEGS_B=['.....WW.......WW..........','......WW.....WW...........','.......WW...WW............','.......FF...FF............'];
+ var FEET={A:[4,20],B:[12.5,20]},POT=[8,7];
+ var LEAF=['..L..','L.L.L','.LLL.','..l..'],LC={L:'#58c95a',l:'#2f8a3c'};
+ var PX=3,SW=26*PX,SH=20*PX;
+ // coats: white, brown, white, grey, dapple grey
+ function coat(W,S,spot){return function(k,i,j){if(k==='W'){return spot&&((i*7+j*11)%9<3)?spot:W;}if(k==='S')return S;return PAL[k];};}
+ var COATS=[coat(PAL.W,PAL.S),coat('#8a5a3a','#6b4128'),coat(PAL.W,PAL.S),coat('#a3a1ab','#7d7a86'),coat('#8f8b98','#6f6b78','#d6d3dc')];
+ function sprite(rows,col){
+  var c=document.createElement('canvas');c.width=SW;c.height=SH;var x=c.getContext('2d');
+  rows.forEach(function(r,j){for(var i=0;i<r.length;i++){if(r[i]==='.')continue;var k=col(r[i],i,j);if(k){x.fillStyle=k;x.fillRect(i*PX,j*PX,PX,PX);}}});
+  return c;
+ }
+ var FRS=COATS.map(function(col){return {A:sprite(BODY.concat(LEGS_A),col),B:sprite(BODY.concat(LEGS_B),col)};});
+ // pre-blurred particle and leaf stamps: blur is computed once, then only copied
+ var stamps={};
+ function stamp(key,w,draw,blur){
+  if(stamps[key])return stamps[key];
+  var pad=Math.ceil(blur*2)+1,c=document.createElement('canvas');c.width=w+pad*2;c.height=w+pad*2;var x=c.getContext('2d');
+  if(blur)x.filter='blur('+blur+'px)';x.translate(pad,pad);draw(x);c.o=pad;stamps[key]=c;return c;
+ }
+ var BL=[0,1.5,3,4.5];
+ function dot(h,s,b){return stamp('d'+h+'_'+s+'_'+b,s,function(x){x.fillStyle='hsl('+h+',95%,66%)';x.fillRect(0,0,s,s);},BL[b]);}
+ function leafImg(s,b){return stamp('l'+s+'_'+b,5*s,function(x){for(var j=0;j<LEAF.length;j++)for(var i=0;i<5;i++){var c=LC[LEAF[j][i]];if(c){x.fillStyle=c;x.fillRect(i*s,j*s,s,s);}}},BL[b]);}
+ // one shared canvas, any number of ponies at once
+ var cv=null,ctx=null,dpr=1,ponies=[],parts=[],leaves=[],last=0,count=0;
+ function size(){cv.width=innerWidth*dpr;cv.height=innerHeight*dpr;if(ctx)ctx.imageSmoothingEnabled=false;}
+ function burst(fx,fy){
+  var n=parts.length>500?3:9;
+  for(var i=0;i<n;i++){var life=.6+Math.random()*.7;
+   parts.push({x:fx,y:fy,vx:-40-Math.random()*170+(Math.random()<.3?160:0),vy:-60-Math.random()*190,s:3+Math.floor(Math.random()*4),h:Math.floor(Math.random()*12)*30,l:life,m:life});}
+ }
+ function leafOut(px,py){
+  if(leaves.length>140)return;
+  leaves.push({x:px,y:py,vx:-30-Math.random()*90,vy:-70-Math.random()*90,r:Math.random()*6,vr:(Math.random()-.5)*9,s:2+Math.floor(Math.random()*2),l:1.4+Math.random()*.8,m:2.2});
+ }
+ function tick(now){
+  var dt=Math.min(.05,(now-last)/1000);last=now;
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,innerWidth,innerHeight);
+  for(var i=parts.length-1;i>=0;i--){var p=parts[i];p.l-=dt;if(p.l<=0){parts.splice(i,1);continue;}
+   p.vy+=320*dt;p.vx*=.985;p.x+=p.vx*dt;p.y+=p.vy*dt;var k=p.l/p.m,d=dot(p.h,p.s,Math.min(3,Math.floor((1-k)*4)));
+   ctx.globalAlpha=k;ctx.drawImage(d,p.x-d.o,p.y-d.o);}
+  for(i=leaves.length-1;i>=0;i--){var q=leaves[i];q.l-=dt;if(q.l<=0){leaves.splice(i,1);continue;}
+   q.vy+=70*dt;q.vx*=.99;q.x+=q.vx*dt;q.y+=q.vy*dt;q.r+=q.vr*dt;var kq=q.l/q.m,li=leafImg(q.s,kq<.5?Math.min(3,Math.floor((.5-kq)*8)):0);
+   ctx.globalAlpha=Math.min(1,kq*1.6);ctx.setTransform(dpr,0,0,dpr,dpr*q.x,dpr*q.y);ctx.rotate(q.r);ctx.drawImage(li,-li.width/2,-li.height/2);}
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.globalAlpha=1;
+  var leafGap=.07*Math.max(1,ponies.length/2);
+  for(i=ponies.length-1;i>=0;i--){var h=ponies[i];
+   h.vx=Math.min(h.vx+380*dt,h.top);h.x+=h.vx*dt;h.stepT+=dt;h.leafT+=dt;
+   if(h.x>innerWidth+40){ponies.splice(i,1);continue;}
+   if(h.stepT>.11){h.stepT=0;h.frame=h.frame==='A'?'B':'A';var f=FEET[h.frame];burst(h.x+f[0]*PX,h.ground);}
+   var hop=Math.abs(Math.sin((now-h.t0)/110*Math.PI))*6;
+   if(h.leafT>leafGap){h.leafT=0;leafOut(h.x+POT[0]*PX,h.ground-SH+POT[1]*PX-hop);}
+   ctx.save();ctx.translate(h.x+SW/2,h.ground-SH/2-hop);ctx.rotate((h.frame==='A'?-1:1)*.14);ctx.drawImage(FRS[h.coat][h.frame],-SW/2,-SH/2);ctx.restore();
+  }
+  if(ponies.length||parts.length||leaves.length){requestAnimationFrame(tick);}else{removeEventListener('resize',size);cv.remove();cv=null;}
+ }
+ function runPony(btn){
+  if(reduce||ponies.length>=10)return;
+  if(!cv){
+   dpr=Math.min(window.devicePixelRatio||1,1.5);cv=document.createElement('canvas');cv.id='pony-run';cv.setAttribute('aria-hidden','true');
+   document.body.appendChild(cv);size();addEventListener('resize',size);
+   ctx=cv.getContext('2d');ctx.imageSmoothingEnabled=false;last=performance.now();requestAnimationFrame(tick);
+  }
+  var r=btn.getBoundingClientRect();
+  ponies.push({x:r.left+r.width/2-SW/2,ground:Math.min(r.bottom+70+(Math.random()*56-28),innerHeight-12),vx:90,top:300+Math.random()*70,stepT:0,leafT:0,frame:'A',t0:performance.now(),coat:count++%5});
+ }
+ document.querySelectorAll('.call .apply').forEach(function(btn){
+  function go(){btn.classList.add('melted');runPony(btn);}
+  function back(){btn.classList.remove('melted');}
+  btn.addEventListener('mouseenter',go);btn.addEventListener('focus',go);
+  btn.addEventListener('mouseleave',back);btn.addEventListener('blur',back);
+ });
+ // pixel boobs on parachutes: four looks, random side; drift down 2 minutes after opening, or on a click on the word МЕСТО
+ var RB=['#ff5a7a','#ffa14a','#ffe14d','#6fe28a','#5ab8ff','#b07cff','#ff7fae'];
+ function chuteCanvas(W,H,draw){
+  var P=4,c=document.createElement('canvas');c.width=W*P;c.height=H*P;var x=c.getContext('2d');
+  function px(i,j,col){x.fillStyle=col;x.fillRect(i*P,j*P,P,P);}
+  function line(a,b,c2,d){var n=Math.max(Math.abs(c2-a),Math.abs(d-b));for(var k=0;k<=n;k++)px(Math.round(a+(c2-a)*k/n),Math.round(b+(d-b)*k/n),'#cfc6d8');}
+  var m=(W-1)/2;
+  for(var j=0;j<7;j++)for(var i=0;i<W;i++){var dx=(i-m)/(m+.01),dy=(6.5-j)/6.5;if(dx*dx+dy*dy<=1&&!(j===6&&i%3===1))px(i,j,RB[Math.min(6,Math.floor(i*7/W))]);}
+  draw(px,line);return c;
+ }
+ function boob(H,width,o){
+  return chuteCanvas(24,H,function(px,line){
+   o.lines.forEach(function(l){line(l[0],l[1],l[2],l[3]);});
+   function inside(i,j){return i>=5&&i<=5+width(j);}
+   for(var j=12;j<H;j++)for(var i=0;i<24;i++){if(!inside(i,j))continue;
+    var col='#f4cdb6';if(!inside(i+1,j)||!inside(i,j+1))col='#d9a184';else if((i-o.hl[0])*(i-o.hl[0])+(j-o.hl[1])*(j-o.hl[1])<o.hl[2])col='#fde6d8';else if(o.shade(i,j))col='#e9b59b';
+    px(i,j,col);}
+   for(j=o.ny-5;j<o.ny+5;j++)for(i=14;i<21;i++)if(inside(i,j)&&Math.hypot(i-o.ax,j-o.ny-.2)<=2.6)px(i,j,'#d98276');
+   [[19,0],[19,1],[20,0],[20,1],[21,0]].forEach(function(q){px(q[0],o.ny+q[1],'#c4625a');});px(20,o.ny,'#e89a8e');
+   for(j=13;j<H;j++)if(inside(5,j))px(4,j,'#d9a184');
+  });
+ }
+ var LOOKS=[
+  function(){return chuteCanvas(21,27,function(px,line){ // front view, the first one
+   line(1,7,7,16);line(19,7,13,16);line(7,7,9,15);line(13,7,11,15);
+   for(var j=14;j<27;j++)for(var i=0;i<21;i++){var r=Math.hypot(i-10,j-20.5);
+    if(r<=6.2)px(i,j,r>5.4?'#e8b298':'#f6d2bd');if(r<=3.9)px(i,j,r>3.2?'#b9645a':'#cf7f72');if(r<=1.7)px(i,j,'#a8524a');}
+   px(9,19,'#e7a092');px(8,21,'#ffffff88');px(6,17,'#ffffffaa');
+  });},
+  function(){return boob(30,function(j){var e=((j-22.5)/6.2),w=e*e<=1?10.5-5+8.2*Math.sqrt(1-e*e):-1;var top=(j>=13&&j<=22)?(j-13)*.95+2:-1;return Math.max(w,top);},
+   {lines:[[1,7,5,13],[22,7,15,17],[8,7,7,13],[16,7,12,16]],hl:[8,18,5],shade:function(i,j){return j>25||i>15&&j>23;},ax:18.4,ny:22});},
+  function(){return boob(30,function(j){var t=(j-12.5)/16;if(t<0||t>1)return -1;return t<=.6?2.5+11*Math.pow(t/.6,1.25):13.5*Math.sqrt(Math.max(0,1-Math.pow((t-.6)/.4,2)));},
+   {lines:[[1,7,5,12],[22,7,9,13],[8,7,6,12],[15,7,8,13]],hl:[9,19,2.2],shade:function(i,j){return j>=25;},ax:18.3,ny:22});},
+  function(){return boob(32,function(j){var t=(j-12.5)/18.5;if(t<0||t>1)return -1;return t<=.55?2+11.5*Math.pow(t/.55,.75):13.5*Math.sqrt(Math.max(0,1-Math.pow((t-.55)/.45,2)));},
+   {lines:[[1,7,5,12],[22,7,9,13],[8,7,6,12],[15,7,8,13]],hl:[9,19,2.2],shade:function(i,j){return j>=27;},ax:18.3,ny:23});}
+ ];
+ var looks=[],dropping=0,said=0;
+ var SAY=['Please don’t click me.','Please don’t.','I don’t like to be clicked.','Come on, man.','I said no.','Who do you think you are?','Click yourself, fool.','I’ll click your mother.','Actually, I like it.','You can keep doing this.','Yeah. Come on.','Click me harder.','Loser.','Your best friend clicks better than you.','So long.'];
+ function dropNipple(){
+  if(reduce||dropping>=5)return;dropping++;
+  var li=Math.floor(Math.random()*LOOKS.length);looks[li]=looks[li]||LOOKS[li]();
+  var box=document.createElement('div');box.className='para-drop';box.setAttribute('aria-hidden','true');
+  var c=document.createElement('canvas');c.width=looks[li].width;c.height=looks[li].height;c.getContext('2d').drawImage(looks[li],0,0);
+  if(Math.random()<.5)c.style.transform='scaleX(-1)';
+  var bub=document.createElement('div');bub.className='para-say';
+  var sq=document.createElement('div');sq.className='para-squish';sq.appendChild(c);
+  box.appendChild(sq);box.appendChild(bub);document.body.appendChild(box);
+  var w=c.width,h=c.height,x0=Math.random()*Math.max(0,innerWidth-w-40)+20,y=-h,vy=0,last=performance.now(),t=0,ph=Math.random()*6,leave=false,bt=0;
+  if(x0>innerWidth/2)bub.classList.add('left');
+  c.addEventListener('click',function(){
+   sq.classList.remove('boing');void sq.offsetWidth;sq.classList.add('boing');
+   if(leave)return;var line=SAY[said];said=(said+1)%SAY.length;
+   bub.textContent=line;bub.classList.add('on');clearTimeout(bt);bt=setTimeout(function(){bub.classList.remove('on');},1700);
+   if(line==='So long.')setTimeout(function(){leave=true;},700);
+  });
+  function step(now){
+   var dt=Math.min(.05,(now-last)/1000);last=now;t+=dt;
+   if(leave){vy-=900*dt;y+=vy*dt;}else y+=42*dt;
+   var sway=Math.sin(t*.9+ph)*34,rot=Math.sin(t*.9+ph+.6)*9;
+   box.style.transform='translate('+(x0+sway).toFixed(1)+'px,'+y.toFixed(1)+'px) rotate('+rot.toFixed(2)+'deg)';
+   if(y<innerHeight+10&&y>-h-80)requestAnimationFrame(step);else{box.remove();dropping--;}
+  }
+  requestAnimationFrame(step);
+ }
+ setTimeout(dropNipple,120000);
+ // every МЕСТО / MESTO in the article text calls it
+ var mw=0;
+ document.querySelectorAll('.call').forEach(function(root){
+  var walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,null),nodes=[],n;
+  while((n=walker.nextNode())){if(/МЕСТО|MESTO/.test(n.nodeValue)&&!n.parentNode.closest('a,button,figure'))nodes.push(n);}
+  nodes.forEach(function(node){
+   var parts=node.nodeValue.split(/(МЕСТО|MESTO)/),f=document.createDocumentFragment();
+   parts.forEach(function(s){if(s==='МЕСТО'||s==='MESTO'){var sp=document.createElement('span');sp.className='mesto-word '+['tint-g','tint-b','tint-p'][(mw++)%3];sp.textContent=s;sp.addEventListener('click',dropNipple);f.appendChild(sp);}else if(s)f.appendChild(document.createTextNode(s));});
+   node.parentNode.replaceChild(f,node);
+  });
+ });
+ // section lead-ins and every МЕСТО: faintly blue, pink, gold, like the Dreams logo
+ document.querySelectorAll('.call').forEach(function(a){var n=0;a.querySelectorAll('p>strong:first-child').forEach(function(s){if(s.previousSibling&&s.previousSibling.nodeValue&&s.previousSibling.nodeValue.trim())return;s.classList.add(['tint-b','tint-p','tint-g'][n++%3]);});});
+ // Stasik and Nastya peek in from the screen edges
+ [['.stasik','stasik-peek'],['.nastya','nastya-peek']].forEach(function(pair){
+  var tm=0;function img(){return document.getElementById(pair[1]);}
+  function show(){clearTimeout(tm);img().classList.add('on');tm=setTimeout(hide,1500);}
+  function hide(){img().classList.remove('on');}
+  document.querySelectorAll(pair[0]).forEach(function(s){
+   s.addEventListener('mouseenter',show);s.addEventListener('click',show);s.addEventListener('focus',show);
+  });
+ });
+})();
+</script>
+<img id="stasik-peek" src="../assets/dreams/advent/stasik-clown.webp" alt="" aria-hidden="true">
+<img id="nastya-peek" src="../assets/dreams/advent/nastya-peek.webp" alt="" aria-hidden="true">
+<!-- Cloudflare Web Analytics -->
+<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "161242936a024d469c43686b1c976b85"}'></script>
+</body></html>
