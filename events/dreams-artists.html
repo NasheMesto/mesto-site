@@ -48,6 +48,7 @@ body:after{content:'';position:fixed;inset:0;z-index:-1;background:linear-gradie
  background:url(../assets/dreams/advent/melted-button.webp) 0 0/100% 100% no-repeat;transition:opacity .25s ease}
 .call .apply.melted,.call .apply.melted:hover{transform:scale(1.14);color:#fff;background:transparent;border-color:transparent;text-shadow:0 1px 10px #000c;animation:apply-pop .55s cubic-bezier(.3,0,.3,1)}
 .call .apply.melted:before{opacity:1;animation:wax-in .7s cubic-bezier(.3,0,.3,1)}
+@media(max-width:600px){.call .apply{transform-origin:8% 20%}}
 @keyframes apply-pop{0%{transform:scale(1)}35%{transform:scale(1.24)}60%{transform:scale(1.08)}80%{transform:scale(1.17)}100%{transform:scale(1.14)}}
 @keyframes wax-in{0%{opacity:0;transform:scale(1.04,.6)}25%{opacity:1}40%{transform:scale(.97,1.14)}62%{transform:scale(1.02,.94)}82%{transform:scale(.995,1.03)}100%{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.call .apply.melted,.call .apply.melted:before{animation:none}}
@@ -275,10 +276,21 @@ body:after{content:'';position:fixed;inset:0;z-index:-1;background:linear-gradie
   ponies.push({x:r.left+r.width/2-SW/2,ground:Math.min(r.bottom+70+(Math.random()*56-28),innerHeight-12),vx:90,top:300+Math.random()*70,stepT:0,leafT:0,frame:'A',t0:performance.now(),coat:count++%5});
  }
  document.querySelectorAll('.call .apply').forEach(function(btn){
+  // mouse: hover melts, leave restores. touch: 1st tap melts and runs a pony, 2nd tap (within 4 s) opens the form
+  var touchAt=0,armed=false,armT=0;
+  function isTouch(){return performance.now()-touchAt<900;}
   function go(){btn.classList.add('melted');runPony(btn);}
-  function back(){btn.classList.remove('melted');}
-  btn.addEventListener('mouseenter',go);btn.addEventListener('focus',go);
-  btn.addEventListener('mouseleave',back);btn.addEventListener('blur',back);
+  function back(){btn.classList.remove('melted');armed=false;clearTimeout(armT);}
+  btn.addEventListener('pointerdown',function(e){if(e.pointerType!=='mouse')touchAt=performance.now();});
+  btn.addEventListener('mouseenter',function(){if(!isTouch())go();});
+  btn.addEventListener('focus',function(){if(!isTouch())go();});
+  btn.addEventListener('mouseleave',function(){if(!isTouch())back();});
+  btn.addEventListener('blur',back);
+  btn.addEventListener('click',function(e){
+   if(!isTouch())return;
+   if(!armed){e.preventDefault();btn.classList.remove('melted');void btn.offsetWidth;go();armed=true;clearTimeout(armT);armT=setTimeout(back,4000);}
+   else{runPony(btn);clearTimeout(armT);armT=setTimeout(back,1200);armed=false;}
+  });
  });
  // pixel boobs on parachutes: four looks, random side; drift down 2 minutes after opening, or on a click on the word МЕСТО
  var RB=['#ff5a7a','#ffa14a','#ffe14d','#6fe28a','#5ab8ff','#b07cff','#ff7fae'];
