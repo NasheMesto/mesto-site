@@ -104,7 +104,7 @@ body:after{content:'';position:fixed;inset:0;z-index:-1;background:linear-gradie
   <ul>
    <li>materials and curation from <span class="stasik" tabindex="0">Stasik</span> and <span class="nastya" tabindex="0">Nastya</span>;</li>
    <li>your name and a QR code on a plate inside your door;</li>
-   <li>an <a class="link" href="https://www.youtube.com/watch?v=9AqDn3sMVDA" target="_blank" rel="noopener">NFC chip tag</a> inside your box: guests tap it with their phone and land on your website, Instagram, TikTok or a YouTube rickroll. We also count how many times your chip was scanned, so after the night you’ll know how many people looked into your dream;</li>
+   <li>an <a class="link" href="https://www.youtube.com/watch?v=9AqDn3sMVDA" target="_blank" rel="noopener">NFC chip tag</a> inside your box: guests tap it with their phone and land on your website, Instagram, TikTok or a YouTube <a href="https://www.youtube.com/watch?v=dQw4w9WgXcQ" target="_blank" rel="noopener">rickroll</a>. We also count how many times your chip was scanned, so after the night you’ll know how many people looked into your dream;</li>
    <li>free entry to Dreams, of course;</li>
    <li>your piece can be sold: you set the price, MESTO adds its 30% on top, and the calendar stays up and on sale until the end of January;</li>
    <li>we feature you on MESTO’s channel, Instagram and community chat before and after the event;</li>
@@ -131,7 +131,7 @@ body:after{content:'';position:fixed;inset:0;z-index:-1;background:linear-gradie
   <ul>
    <li>матеріали й кураторство від <span class="stasik" tabindex="0">Стасика</span> і <span class="nastya" tabindex="0">Насті</span>;</li>
    <li>ім’я і QR на табличці всередині твоїх дверцят;</li>
-   <li><a class="link" href="https://www.youtube.com/watch?v=9AqDn3sMVDA" target="_blank" rel="noopener">NFC-мітку</a> всередині коробочки: гості підносять телефон і потрапляють до тебе на сайт, в інстаграм, тікток або на ютуб із рікролом. А ще ми порахуємо, скільки разів твою мітку відсканували, і після вечора ти дізнаєшся, скільки людей зазирнуло у твій сон;</li>
+   <li><a class="link" href="https://www.youtube.com/watch?v=9AqDn3sMVDA" target="_blank" rel="noopener">NFC-мітку</a> всередині коробочки: гості підносять телефон і потрапляють до тебе на сайт, в інстаграм, тікток або на ютуб із <a href="https://www.youtube.com/watch?v=dQw4w9WgXcQ" target="_blank" rel="noopener">рікролом</a>. А ще ми порахуємо, скільки разів твою мітку відсканували, і після вечора ти дізнаєшся, скільки людей зазирнуло у твій сон;</li>
    <li>звісно, безкоштовний вхід на Dreams;</li>
    <li>роботу можна продати: ціну ставиш ти, МЕСТО додає до неї свої 30% зверху, календар висить і продається до кінця січня;</li>
    <li>розповідаємо про тебе в каналі, інстаграмі й «Нашому чаті» МЕСТО до і після події;</li>
@@ -158,7 +158,7 @@ body:after{content:'';position:fixed;inset:0;z-index:-1;background:linear-gradie
   <ul>
    <li>материалы и кураторство от <span class="stasik" tabindex="0">Стасика</span> и <span class="nastya" tabindex="0">Насти</span>;</li>
    <li>имя и QR на табличке внутри на твоей дверце;</li>
-   <li><a class="link" href="https://www.youtube.com/watch?v=9AqDn3sMVDA" target="_blank" rel="noopener">NFC-чип-метку</a> внутри коробочки: гости подносят телефон и отправляются к тебе на сайт, в инстаграм, тикток или на ютуб с рикроллом. А ещё мы посчитаем, сколько раз твой чип отсканировали, и после вечера ты узнаешь, сколько людей заглянуло в твой сон;</li>
+   <li><a class="link" href="https://www.youtube.com/watch?v=9AqDn3sMVDA" target="_blank" rel="noopener">NFC-чип-метку</a> внутри коробочки: гости подносят телефон и отправляются к тебе на сайт, в инстаграм, тикток или на ютуб с <a href="https://www.youtube.com/watch?v=dQw4w9WgXcQ" target="_blank" rel="noopener">рикроллом</a>. А ещё мы посчитаем, сколько раз твой чип отсканировали, и после вечера ты узнаешь, сколько людей заглянуло в твой сон;</li>
    <li>конечно, бесплатный вход на Dreams;</li>
    <li>работу можно продать: цену ставишь ты, МЕСТО прибавляет к ней свои 30% сверху, календарь висит и продаётся до конца января;</li>
    <li>рассказываем о тебе в канале, инстаграме и «Нашем чате» МЕСТО до и после события;</li>
@@ -339,17 +339,26 @@ body:after{content:'';position:fixed;inset:0;z-index:-1;background:linear-gradie
   var bub=document.createElement('div');bub.className='para-say';
   var sq=document.createElement('div');sq.className='para-squish';sq.appendChild(c);
   box.appendChild(sq);box.appendChild(bub);document.body.appendChild(box);
-  var w=c.width,h=c.height,x0=Math.random()*Math.max(0,innerWidth-w-40)+20,y=-h,vy=0,last=performance.now(),t=0,ph=Math.random()*6,leave=false,bt=0;
+  var w=c.width,h=c.height,x0=Math.random()*Math.max(0,innerWidth-w-40)+20,y=-h,vy=0,last=performance.now(),t=0,ph=Math.random()*6,leave=false,bt=0,clicked=false,sulk=0,zip=false;
   if(x0>innerWidth/2)bub.classList.add('left');
+  function reLook(){
+   var n=Math.floor(Math.random()*(LOOKS.length-1));if(n>=li)n++;li=n;looks[li]=looks[li]||LOOKS[li]();
+   c.width=looks[li].width;c.height=looks[li].height;c.getContext('2d').drawImage(looks[li],0,0);w=c.width;h=c.height;
+   c.style.transform=Math.random()<.5?'scaleX(-1)':'';
+   x0=Math.random()*Math.max(0,innerWidth-w-40)+20;bub.classList.toggle('left',x0>innerWidth/2);
+  }
   c.addEventListener('click',function(){
    sq.classList.remove('boing');void sq.offsetWidth;sq.classList.add('boing');
-   if(leave)return;var line=SAY[said];said=(said+1)%SAY.length;
+   clicked=true;if(leave||sulk||zip)return;var line=SAY[said];said=(said+1)%SAY.length;
    bub.textContent=line;bub.classList.add('on');clearTimeout(bt);bt=setTimeout(function(){bub.classList.remove('on');},1700);
    if(line==='So long.')setTimeout(function(){leave=true;},700);
   });
   function step(now){
    var dt=Math.min(.05,(now-last)/1000);last=now;t+=dt;
-   if(leave){vy-=900*dt;y+=vy*dt;}else y+=42*dt;
+   if(leave){vy-=900*dt;y+=vy*dt;}
+   else if(zip){vy-=2600*dt;y+=vy*dt;if(y<-h-60){reLook();y=-h;vy=0;zip=false;clicked=false;}}
+   else if(sulk){if(now>sulk){sulk=0;zip=true;vy=-250;bub.classList.remove('on');}}
+   else{y+=42*dt;if(!clicked&&y>innerHeight-h-120){sulk=now+1700;bub.textContent='Bro, you didn’t even click me?';bub.classList.add('on');clearTimeout(bt);}}
    var sway=Math.sin(t*.9+ph)*34,rot=Math.sin(t*.9+ph+.6)*9;
    box.style.transform='translate('+(x0+sway).toFixed(1)+'px,'+y.toFixed(1)+'px) rotate('+rot.toFixed(2)+'deg)';
    if(y<innerHeight+10&&y>-h-80)requestAnimationFrame(step);else{box.remove();dropping--;}
