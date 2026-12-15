@@ -7,6 +7,50 @@ import { createDreams, runtimeConfig } from './server.mjs';
 import { beginStroke, brushStep, taper } from './public/brushes.js';
 import { createView, setView, worldPoint, SIZE } from './public/view.js';
 import { chooseArea, AREA_ZOOM } from './areas.mjs';
+import { createDelivery } from './public/delivery.js';
+
+test('drawing survives repeated network failures and retries the same packet before later points', async () => {
+  let time = 0, failures = 4, ended = 0; const packets = [];
+  const outbox = createDelivery({ now: () => time, expired: () => ended++, send: async packet => {
+    packets.push(structuredClone(packet));
+    if (failures-- > 0) throw new Error('slow connection');
+    return { ok: true };
+  } });
+  outbox.reset('first'); outbox.enqueue([.2, .3, 1, 1 / 6]);
+  await outbox.flush(); outbox.enqueue([.3, .4, 0, 1 / 6]);
+  for (let i = 0; i < 4; i++) { time += 5000; await outbox.flush(); }
+  assert.equal(ended, 0); assert.equal(packets.length, 5);
+  for (const packet of packets) assert.deepEqual(packet, packets[0]);
+  await outbox.flush(); assert.equal(packets.at(-1).seq, 2);
+  assert.deepEqual(packets.at(-1).points, [[.3, .4, 0, 1 / 6]]);
+});
+
+test('late expired response from a previous aura cannot finish the new attempt', async () => {
+  let reply, ended = 0; const tokens = [];
+  const outbox = createDelivery({ expired: () => ended++, send: packet => {
+    tokens.push(packet.token);
+    return tokens.length === 1 ? new Promise(resolve => { reply = resolve; }) : Promise.resolve({ ok: true });
+  } });
+  outbox.reset('old'); outbox.enqueue([.2, .3, 1]);
+  const pending = outbox.flush();
+  outbox.reset('new'); outbox.enqueue([.3, .4, 1]);
+  reply({ ok: false, status: 403 }); await pending; await outbox.flush();
+  assert.equal(ended, 0); assert.deepEqual(tokens, ['old', 'new']);
+});
+
+test('sequence recovery retains unsaved points and expiration only ends its own attempt', async () => {
+  let time = 0, count = 0; const packets = [], ended = [];
+  const outbox = createDelivery({ now: () => time, expired: token => ended.push(token), send: async packet => {
+    packets.push(structuredClone(packet)); count++;
+    if (count === 1) return { ok: false, status: 409, json: async () => ({ expected: 4 }) };
+    return { ok: count === 2, status: 403 };
+  } });
+  outbox.reset('current'); outbox.enqueue([.2, .3, 1]); await outbox.flush();
+  time = 5000; await outbox.flush();
+  assert.equal(packets[1].seq, 4); assert.deepEqual(packets[1].points, packets[0].points);
+  outbox.enqueue([.3, .4, 0]); await outbox.flush();
+  assert.deepEqual(ended, ['current']);
+});
 
 test('sandbox and event use separate journals and reject each other\'s sessions', async () => {
   const dataRoot = mkdtempSync(path.join(tmpdir(), 'dreams-worlds-'));

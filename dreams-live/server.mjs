@@ -122,7 +122,7 @@ export function createDreams({ testMode = false, world = testMode ? 'sandbox' : 
     }
     if (url.pathname === '/api/history') return json(200, { events, auras });
     if (url.pathname === '/api/health') return json(200, { ok: true, world, viewers: clients.size, events: events.length });
-    const files = { '/': 'index.html', '/wall': 'index.html', '/replay': 'index.html', '/app.js': 'app.js', '/brushes.js': 'brushes.js', '/view.js': 'view.js', '/style.css': 'style.css' };
+    const files = { '/': 'index.html', '/wall': 'index.html', '/replay': 'index.html', '/app.js': 'app.js', '/brushes.js': 'brushes.js', '/view.js': 'view.js', '/delivery.js': 'delivery.js', '/style.css': 'style.css' };
     const file = files[url.pathname];
     if (!file) return json(404, { error: 'not_found' });
     res.writeHead(200, { 'Content-Type': file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });

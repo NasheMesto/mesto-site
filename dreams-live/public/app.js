@@ -1,5 +1,6 @@
 import { beginStroke, brushStep, taper, rng } from './brushes.js';
 import { createView, setView, worldPoint, MAX_ZOOM } from './view.js';
+import { createDelivery } from './delivery.js';
 const $ = id => document.getElementById(id);
 const canvas = $('canvas'), ctx = canvas.getContext('2d', { alpha: false });
 const wall = location.pathname === '/wall', replay = location.pathname === '/replay';
@@ -26,7 +27,14 @@ const configReady = fetch('/api/config').then(r => r.json()).then(config => {
 $('zoom-controls').hidden = wall || replay;
 if (window.matchMedia('(pointer: fine)').matches) $('discover').querySelector('p').textContent = 'Прокрути колёсико вниз, чтобы отдалить холст. Можешь продолжить рисунок рядом с другими.';
 let session = null, deadline = 0, connected = false, clock = Date.now(), timeOffset = 0, replayClock = null;
-let drawing = false, newStroke = true, queue = [], seq = 0, sending = false, lastSample = 0, retryAt = 0;
+let drawing = false, newStroke = true, lastSample = 0, retryAt = 0;
+let savingRetry = false;
+const delivery = createDelivery({
+  send: packet => fetch('/api/points', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(packet), signal: AbortSignal.timeout(10000) }),
+  expired: token => { if (session?.token === token) finish(); },
+  retry: () => { savingRetry = true; $('connection').textContent = 'Сохраняем след · повторяем отправку…'; },
+  recovered: () => { if (savingRetry) { savingRetry = false; $('connection').textContent = connectionLabel(); } },
+});
 const colorCache = new Map();
 const rgb = hex => { if (!colorCache.has(hex)) colorCache.set(hex, [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16))); return colorCache.get(hex); };
 const rgba = (color, alpha) => `rgba(${rgb(color).join(',')},${alpha})`;
@@ -266,7 +274,8 @@ function focusArea(area) {
   setView(view, area.zoom, 0, 0, [area.x * W, area.y * W]); updateZoom();
 }
 function activate(data, serverTime) {
-  session = data; deadline = Date.now() + data.until - serverTime; seq = data.seq || 0; queue = []; newStroke = true; closedAttempt = false; hintShown = false;
+  session = data; deadline = Date.now() + data.until - serverTime; delivery.reset(data.token, data.seq || 0); newStroke = true; closedAttempt = false; hintShown = false;
+  savingRetry = false; $('connection').textContent = connectionLabel();
   focusArea(data.area);
   hintAt = Date.now() + Math.max(0, (data.startedAt || data.until - 60000) + 8000 - serverTime);
   $('timer-hud').hidden = wall || replay;
@@ -284,7 +293,7 @@ function finish() {
   $('intro').hidden = false; $('intro').querySelector('h1').textContent = 'Теперь ты часть сна.';
   $('intro').querySelector('p').textContent = 'Твоя аура осталась на общем холсте. Скоро можно будет узнать новую.';
   $('start').textContent = 'Узнать новую ауру';
-  session = null; queue = []; refreshCountdown();
+  session = null; delivery.reset(null); refreshCountdown();
 }
 function refreshCountdown() {
   if (!closedAttempt || session) return;
@@ -321,7 +330,7 @@ if (!replay) {
 }
 async function startAttempt() {
   if (startBusy) return;
-  if (!connected || sending || world === 'unknown') { $('message').textContent = 'Подожди подключения к общему сну.'; return; }
+  if (!connected || world === 'unknown') { $('message').textContent = 'Подожди подключения к общему сну.'; return; }
   if (Date.now() < retryAt) { refreshCountdown(); return; }
   startBusy = true; $('start').disabled = true; $('next-aura').disabled = true;
   try {
@@ -345,7 +354,7 @@ function sample(e, first = false) {
   lastSample = performance.now();
   const [sx, sy] = screenPoint(e), [wx, wy] = worldPoint(view, sx, sy);
   const p = [Math.max(0, Math.min(1, wx / W)), Math.max(0, Math.min(1, wy / W)), newStroke ? 1 : 0, 1 / view.zoom];
-  newStroke = false; queue.push(p); const person = people.get(session.token); if (person) pointsFor(person, [p], Date.now() + timeOffset);
+  newStroke = false; delivery.enqueue(p); const person = people.get(session.token); if (person) pointsFor(person, [p], Date.now() + timeOffset);
 }
 function screenPoint(e) {
   const rect = canvas.getBoundingClientRect();
@@ -432,17 +441,7 @@ canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = e =>
 };
 setHandMode(false);
 updateZoom();
-setInterval(async () => {
-  if (sending || !session || !queue.length || !connected) return;
-  sending = true; const token = session.token, batch = queue.splice(0, 48), packet = { token, seq: ++seq, points: batch };
-  try {
-    let acknowledged = false;
-    for (let attempt = 0; attempt < 3 && !acknowledged; attempt++) {
-      try { const res = await fetch('/api/points', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(packet), signal: AbortSignal.timeout(2500) }); if (!res.ok) { if (res.status === 403) finish(); throw new Error('send'); } acknowledged = true; } catch { if (attempt === 2) throw new Error('connection'); }
-    }
-  } catch { if (session?.token === token) { $('message').textContent = 'Связь прервалась. Этот след мог сохраниться не полностью.'; finish(); } }
-  finally { sending = false; }
-}, 90);
+setInterval(() => { if (session && connected) void delivery.flush(); }, 90);
 
 // Each recording part is a complete playable video, not an arbitrary codec chunk.
 let recorder = null, recording = false, directory = null, part = 0, segmentTimer, recordStart = 0;
