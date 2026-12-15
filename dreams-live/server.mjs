@@ -17,7 +17,7 @@ export const auras = [
   { name: 'Розовый свет преломления', brush: 'prism', color: '#ffd1e9' },
 ];
 
-export function createDreams({ dataDir = path.join(root, 'data'), duration = 30000, cooldown = 60000, testMode = false } = {}) {
+export function createDreams({ dataDir = path.join(root, 'data'), duration = 60000, cooldown = 60000, testMode = false } = {}) {
   mkdirSync(dataDir, { recursive: true });
   const journal = path.join(dataDir, 'events.jsonl');
   let events = [];
@@ -66,7 +66,8 @@ export function createDreams({ dataDir = path.join(root, 'data'), duration = 300
         if (active >= 12) return json(429, { error: 'busy', retryAt: Date.now() + 5000 });
         const area = freeArea();
         const token = randomUUID(), aura = auras[randomInt(auras.length)];
-        const session = { token, until: Date.now() + duration, startedAt: Date.now(), aura, area, testMode, cooldown: testMode ? 0 : cooldown, seed: randomInt(2147483647), seq: 0, lastAt: 0, count: 0, stroke: 0 };
+        const startedAt = Date.now();
+        const session = { token, until: startedAt + duration, startedAt, aura, area, testMode, cooldown: testMode ? 0 : cooldown, seed: randomInt(2147483647), seq: 0, lastAt: 0, count: 0, stroke: 0 };
         sessions.set(token, session); visitors.set(visitor, session);
         publish({ type: 'join', session: token, aura, seed: session.seed, until: session.until });
         return json(200, { ...session, serverTime: Date.now() });
@@ -78,7 +79,7 @@ export function createDreams({ dataDir = path.join(root, 'data'), duration = 300
         if (body.seq <= session.seq) return json(200, { duplicate: true });
         if (body.seq !== session.seq + 1) return json(409, { error: 'sequence', expected: session.seq + 1 });
         if (!Array.isArray(body.points) || !body.points.length || body.points.length > 48 || !body.points.every(p => Array.isArray(p) && (p.length === 3 || p.length === 4) && p.every(Number.isFinite) && p[0] >= 0 && p[0] <= 1 && p[1] >= 0 && p[1] <= 1 && (p[2] === 0 || p[2] === 1) && (p.length === 3 || (p[3] >= 1 / 24 && p[3] <= 1)))) return json(400, { error: 'points' });
-        if (session.count + body.points.length > 2400) return json(429, { error: 'limit' });
+        if (session.count + body.points.length > Math.ceil(duration / 1000) * 80 + 64) return json(429, { error: 'limit' });
         session.count += body.points.length; session.seq = body.seq;
         publish({ type: 'points', session: body.token, seq: body.seq, points: body.points });
         return json(200, { ok: true });

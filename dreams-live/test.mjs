@@ -125,7 +125,7 @@ test('test mode allows immediate retries while event mode keeps the pause', asyn
   const base = `http://127.0.0.1:${server.address().port}`;
   try {
     const landing = await fetch(base + '/api/landing'), cookie = landing.headers.get('set-cookie').split(';')[0], info = await landing.json();
-    assert.equal(info.testMode, true); assert.equal(info.cooldown, 0);
+    assert.equal(info.testMode, true); assert.equal(info.cooldown, 0); assert.equal(info.duration, 60000);
     const otherRes = await fetch(base + '/api/join', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
     const other = await otherRes.json();
     let old;
@@ -133,6 +133,7 @@ test('test mode allows immediate retries while event mode keeps the pause', asyn
       const res = await fetch(base + '/api/join', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: '{}' });
       assert.equal(res.status, 200, 'no cooldown or accumulated active slots for the same tester');
       const data = await res.json(); assert.equal(data.cooldown, 0); assert.equal(data.area.zoom, 6); assert.notDeepEqual(data.area, other.area);
+      assert.equal(data.until - data.startedAt, 60000);
       if (old) {
         const expired = await fetch(base + '/api/points', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: old.token, seq: 1, points: [[.2, .2, 1, 1 / 24]] }) });
         assert.equal(expired.status, 403);

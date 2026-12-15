@@ -9,7 +9,8 @@ $('intro').hidden = wall || replay; $('wall-controls').hidden = !wall; $('replay
 const W = 1080, people = new Map(), marks = [];
 const view = createView(), touches = new Map();
 let startBusy = false;
-let pinch = null, mousePan = null, testMode = false, eventCooldown = 60000, hintShown = false, closedAttempt = false;
+let pinch = null, mousePan = null, testMode = false, eventCooldown = 60000, hintShown = false, hintAt = 0, closedAttempt = false;
+let handMode = false, spaceHeld = false;
 $('zoom-controls').hidden = wall || replay;
 if (window.matchMedia('(pointer: fine)').matches) $('discover').querySelector('p').textContent = 'Прокрути колёсико вниз, чтобы отдалить холст. Можешь продолжить рисунок рядом с другими.';
 let session = null, deadline = 0, connected = false, clock = Date.now(), timeOffset = 0, replayClock = null;
@@ -139,8 +140,11 @@ function render() {
   ctx.textAlign = 'center'; ctx.font = '18px system-ui'; ctx.fillStyle = '#b9a5d2'; ctx.fillText('D R E A M S', W / 2, W - 38);
   ctx.restore();
   if (session) {
-    const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000)); $('timer').textContent = String(left).padStart(2, '0');
-    if (!hintShown && Date.now() >= deadline - 22000 && left > 0) {
+    const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+    const time = `${String(Math.floor(left / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}`;
+    if ($('timer').textContent !== time) $('timer').textContent = time;
+    $('timer-hud').classList.toggle('ending', left <= 10);
+    if (!hintShown && Date.now() >= hintAt && left > 0) {
       hintShown = true; $('discover').hidden = false;
     }
     if (!left && $('intro').hidden) finish();
@@ -154,6 +158,9 @@ function focusArea(area) {
 function activate(data, serverTime) {
   session = data; deadline = Date.now() + data.until - serverTime; seq = data.seq || 0; queue = []; newStroke = true; closedAttempt = false; hintShown = false;
   focusArea(data.area);
+  hintAt = Date.now() + Math.max(0, (data.startedAt || data.until - 60000) + 8000 - serverTime);
+  $('timer-hud').hidden = wall || replay;
+  setHandMode(false);
   if (!people.has(data.token)) people.set(data.token, { ...data, steps: 0, last: null });
   $('intro').hidden = true; $('discover').hidden = true; $('message').textContent = '';
   $('aura').textContent = data.aura.name; $('aura').style.color = data.aura.color;
@@ -162,7 +169,7 @@ function activate(data, serverTime) {
 function finish() {
   if (!session) return;
   retryAt = testMode ? 0 : deadline + eventCooldown;
-  drawing = false; closedAttempt = true; $('discover').hidden = true;
+  drawing = false; closedAttempt = true; $('discover').hidden = true; $('timer-hud').hidden = true;
   $('hint').textContent = 'ТВОЙ СЛЕД ОСТАЛСЯ В ОБЩЕМ СНЕ';
   $('intro').hidden = false; $('intro').querySelector('h1').textContent = 'Теперь ты часть сна.';
   $('intro').querySelector('p').textContent = 'Твоя аура осталась на общем холсте. Скоро можно будет узнать новую.';
@@ -240,6 +247,25 @@ function updateZoom() {
   newStroke = true;
 }
 function changeZoom(factor) { setView(view, view.zoom * factor); updateZoom(); }
+function updateCursor() {
+  canvas.style.cursor = mousePan || (pinch && touches.size >= 2) ? 'grabbing' : handMode || spaceHeld ? 'grab' : 'crosshair';
+}
+function setHandMode(value) {
+  handMode = value; drawing = false; newStroke = true;
+  $('tool-draw').setAttribute('aria-pressed', String(!value)); $('tool-pan').setAttribute('aria-pressed', String(value)); updateCursor();
+}
+$('tool-draw').onclick = () => setHandMode(false);
+$('tool-pan').onclick = () => setHandMode(true);
+const finePointer = window.matchMedia('(pointer: fine)').matches;
+$('navigation-help').textContent = finePointer
+  ? 'Левая кнопка — кисть · пробел + тащить — перемещение · колесо — зум'
+  : 'Один палец — кисть · два — перемещение и зум. В режиме «Рука» двигай одним пальцем.';
+window.addEventListener('keydown', e => {
+  if (e.code !== 'Space' || wall || replay || !$('intro').hidden || e.target.closest?.('input,textarea,select,[contenteditable="true"]')) return;
+  e.preventDefault(); spaceHeld = true; updateCursor();
+});
+window.addEventListener('keyup', e => { if (e.code === 'Space') { spaceHeld = false; updateCursor(); } });
+window.addEventListener('blur', () => { spaceHeld = false; mousePan = null; pinch = null; touches.clear(); drawing = false; newStroke = true; updateCursor(); });
 $('zoom-in').onclick = () => changeZoom(1.5);
 $('zoom-out').onclick = () => changeZoom(1 / 1.5);
 $('zoom-reset').onclick = () => { setView(view, 1); updateZoom(); };
@@ -252,11 +278,21 @@ canvas.addEventListener('wheel', e => {
 }, { passive: false });
 canvas.addEventListener('auxclick', e => { if (e.button === 1 && !wall && !replay) e.preventDefault(); });
 canvas.onpointerdown = e => {
-  if (!wall && !replay && e.pointerType === 'mouse' && e.button === 1) {
+  if (wall || replay) return;
+  // Touch always participates in the two-finger gesture, including Hand mode.
+  if (e.pointerType !== 'mouse') {
+    touches.set(e.pointerId, screenPoint(e)); canvas.setPointerCapture(e.pointerId);
+    if (touches.size >= 2) {
+      mousePan = null; drawing = false; newStroke = true;
+      const [a, b] = [...touches.values()], mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      pinch = { zoom: view.zoom, distance: Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1])), anchor: worldPoint(view, ...mid) }; updateCursor(); return;
+    }
+  }
+  if ((e.pointerType === 'mouse' && (e.button === 1 || (e.button === 0 && (handMode || spaceHeld)))) || (e.pointerType !== 'mouse' && handMode)) {
     e.preventDefault(); drawing = false; newStroke = true;
     const [x, y] = screenPoint(e);
     mousePan = { pointerId: e.pointerId, anchor: worldPoint(view, x, y) };
-    canvas.setPointerCapture(e.pointerId); canvas.style.cursor = 'grabbing'; return;
+    canvas.setPointerCapture(e.pointerId); updateCursor(); return;
   }
   if (wall || replay || (e.pointerType === 'mouse' && e.button !== 0)) return;
   touches.set(e.pointerId, screenPoint(e)); canvas.setPointerCapture(e.pointerId);
@@ -267,6 +303,7 @@ canvas.onpointerdown = e => {
   } else if (session && connected && Date.now() < deadline) { drawing = true; newStroke = true; sample(e, true); }
 };
 canvas.onpointermove = e => {
+  if (touches.has(e.pointerId)) touches.set(e.pointerId, screenPoint(e));
   if (mousePan?.pointerId === e.pointerId) {
     const [x, y] = screenPoint(e); setView(view, view.zoom, x, y, mousePan.anchor); return;
   }
@@ -278,10 +315,12 @@ canvas.onpointermove = e => {
   } else if (drawing) sample(e);
 };
 canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = e => {
-  if (mousePan?.pointerId === e.pointerId) { mousePan = null; canvas.style.cursor = ''; }
+  if (mousePan?.pointerId === e.pointerId) mousePan = null;
   touches.delete(e.pointerId); drawing = false; newStroke = true;
   if (!touches.size) pinch = null;
+  updateCursor();
 };
+setHandMode(false);
 updateZoom();
 setInterval(async () => {
   if (sending || !session || !queue.length || !connected) return;
