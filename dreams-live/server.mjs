@@ -12,6 +12,8 @@ export const auras = [
   { name: 'Голубая космическая пыльца', brush: 'dust', color: '#b9daff' },
   { name: 'Розовая морозная свежесть', brush: 'frost', color: '#f5bfdf' },
   { name: 'Сиреневое цветение', brush: 'bloom', color: '#d8c4ff' },
+  { name: 'Перламутровая призма', brush: 'prism', color: '#e1d0ff' },
+  { name: 'Розовый свет преломления', brush: 'prism', color: '#ffd1e9' },
 ];
 
 export function createDreams({ dataDir = path.join(root, 'data'), duration = 30000, cooldown = 60000 } = {}) {
@@ -66,7 +68,7 @@ export function createDreams({ dataDir = path.join(root, 'data'), duration = 300
         if (!Number.isSafeInteger(body.seq) || body.seq < 1) return json(400, { error: 'sequence' });
         if (body.seq <= session.seq) return json(200, { duplicate: true });
         if (body.seq !== session.seq + 1) return json(409, { error: 'sequence', expected: session.seq + 1 });
-        if (!Array.isArray(body.points) || !body.points.length || body.points.length > 48 || !body.points.every(p => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite) && p[0] >= 0 && p[0] <= 1 && p[1] >= 0 && p[1] <= 1 && (p[2] === 0 || p[2] === 1))) return json(400, { error: 'points' });
+        if (!Array.isArray(body.points) || !body.points.length || body.points.length > 48 || !body.points.every(p => Array.isArray(p) && (p.length === 3 || p.length === 4) && p.every(Number.isFinite) && p[0] >= 0 && p[0] <= 1 && p[1] >= 0 && p[1] <= 1 && (p[2] === 0 || p[2] === 1) && (p.length === 3 || (p[3] >= 1 / 6 && p[3] <= 1)))) return json(400, { error: 'points' });
         if (session.count + body.points.length > 2400) return json(429, { error: 'limit' });
         session.count += body.points.length; session.seq = body.seq;
         publish({ type: 'points', session: body.token, seq: body.seq, points: body.points });
@@ -91,7 +93,7 @@ export function createDreams({ dataDir = path.join(root, 'data'), duration = 300
     }
     if (url.pathname === '/api/history') return json(200, { events, auras });
     if (url.pathname === '/api/health') return json(200, { ok: true, viewers: clients.size, events: events.length });
-    const files = { '/': 'index.html', '/wall': 'index.html', '/replay': 'index.html', '/app.js': 'app.js', '/brushes.js': 'brushes.js', '/style.css': 'style.css' };
+    const files = { '/': 'index.html', '/wall': 'index.html', '/replay': 'index.html', '/app.js': 'app.js', '/brushes.js': 'brushes.js', '/view.js': 'view.js', '/style.css': 'style.css' };
     const file = files[url.pathname];
     if (!file) return json(404, { error: 'not_found' });
     res.writeHead(200, { 'Content-Type': file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });

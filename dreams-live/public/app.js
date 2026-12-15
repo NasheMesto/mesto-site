@@ -1,4 +1,5 @@
 import { beginStroke, brushStep, taper } from './brushes.js';
+import { createView, setView, worldPoint } from './view.js';
 const $ = id => document.getElementById(id);
 const canvas = $('canvas'), ctx = canvas.getContext('2d', { alpha: false });
 const wall = location.pathname === '/wall', replay = location.pathname === '/replay';
@@ -6,17 +7,20 @@ document.body.classList.toggle('wall', wall);
 $('draw-own').hidden = !wall;
 $('intro').hidden = wall || replay; $('wall-controls').hidden = !wall; $('replay-controls').hidden = !replay;
 const W = 1080, people = new Map(), marks = [];
+const view = createView(), touches = new Map();
+let pinch = null;
+$('zoom-controls').hidden = wall || replay;
 let session = null, deadline = 0, connected = false, clock = Date.now(), timeOffset = 0, replayClock = null;
 let drawing = false, newStroke = true, queue = [], seq = 0, sending = false, lastSample = 0, retryAt = 0;
 const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
 const rgba = (color, alpha) => `rgba(${rgb(color).join(',')},${alpha})`;
 function mark(m) { marks.push(m); if (marks.length > 22000) marks.splice(0, 1000); }
 function pointsFor(p, points, t) {
-  for (const [nx, ny, down] of points) {
+  for (const [nx, ny, down, scale = 1] of points) {
     const x = nx * W, y = ny * W;
-    if (down || !p.stroke) {
+    if (down || !p.stroke || p.stroke.scale !== scale) {
       p.last = [x, y]; p.previousMark = [x, y];
-      p.stroke = beginStroke(p.seed + (p.strokeCount = (p.strokeCount || 0) + 1) * 104729);
+      p.stroke = beginStroke(p.seed + (p.strokeCount = (p.strokeCount || 0) + 1) * 104729, scale);
     }
     const last = p.last, distance = Math.hypot(x - last[0], y - last[1]), start = p.stroke.length;
     p.stroke.length += distance;
@@ -24,7 +28,7 @@ function pointsFor(p, points, t) {
     while (distance > 0 && p.stroke.next <= p.stroke.length) {
       const f = (p.stroke.next - start) / distance, xx = last[0] + (x - last[0]) * f, yy = last[1] + (y - last[1]) * f;
       for (const m of brushStep(p.stroke, p.aura, xx, yy, p.previousMark, p.stroke.next, t)) mark(m);
-      p.previousMark = [xx, yy]; p.stroke.next += 8;
+      p.previousMark = [xx, yy]; p.stroke.next += 8 * scale;
     }
     p.last = [x, y]; p.tip = [x, y]; p.tipAt = t;
   }
@@ -38,13 +42,46 @@ function accept(e) {
 }
 const mist = ctx.createRadialGradient(620, 490, 30, 540, 540, 820);
 mist.addColorStop(0, '#1b182d'); mist.addColorStop(1, '#0c0e18');
+// A soft opacity mask blends a blurred copy of the scene beneath the frost.
+const frostMask = document.createElement('canvas'), blurred = document.createElement('canvas');
+frostMask.width = frostMask.height = blurred.width = blurred.height = 540;
+const maskCtx = frostMask.getContext('2d'), blurCtx = blurred.getContext('2d');
+const frostSprite = document.createElement('canvas'); frostSprite.width = frostSprite.height = 128;
+const frostCtx = frostSprite.getContext('2d');
+const frostGradient = frostCtx.createRadialGradient(64, 64, 0, 64, 64, 62);
+frostGradient.addColorStop(0, 'rgba(224,241,255,.75)'); frostGradient.addColorStop(.4, 'rgba(226,239,255,.5)'); frostGradient.addColorStop(1, 'rgba(226,239,255,0)');
+frostCtx.fillStyle = frostGradient; frostCtx.fillRect(0, 0, 128, 128);
+function frostOverlay(now) {
+  maskCtx.setTransform(1, 0, 0, 1, 0, 0); maskCtx.clearRect(0, 0, 540, 540);
+  maskCtx.setTransform(view.zoom / 2, 0, 0, view.zoom / 2, -view.x * view.zoom / 2, -view.y * view.zoom / 2);
+  let count = 0;
+  for (const m of marks) {
+    if (m.type !== 'frostHalo') continue;
+    const age = now - m.born;
+    if (age <= 0 || age > 600000) continue;
+    const edge = taper(m.stroke, m.at), grow = Math.min(1, age / m.grow), radius = edge * grow;
+    const x = m.anchorX + (m.x - m.anchorX) * edge, y = m.anchorY + (m.y - m.anchorY) * edge;
+    maskCtx.save(); maskCtx.translate(x, y); maskCtx.rotate(m.angle);
+    maskCtx.globalAlpha = m.opacity * (1 - age / 600000) * (.2 + .8 * edge);
+    maskCtx.drawImage(frostSprite, -m.rx * radius, -m.ry * radius, m.rx * radius * 2, m.ry * radius * 2); maskCtx.restore(); count++;
+  }
+  if (!count) return;
+  blurCtx.setTransform(1, 0, 0, 1, 0, 0); blurCtx.clearRect(0, 0, 540, 540);
+  blurCtx.globalCompositeOperation = 'source-over'; blurCtx.filter = 'blur(3px)'; blurCtx.drawImage(canvas, 0, 0, 540, 540); blurCtx.filter = 'none';
+  blurCtx.globalCompositeOperation = 'destination-in'; blurCtx.drawImage(frostMask, 0, 0);
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.drawImage(blurred, 0, 0, W, W);
+  ctx.globalAlpha = .25; ctx.drawImage(frostMask, 0, 0, W, W); ctx.restore();
+}
 function render() {
   const now = replayClock ?? Date.now() + timeOffset; clock = now;
-  ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.fillStyle = mist; ctx.fillRect(0, 0, W, W);
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.fillStyle = '#0c0e18'; ctx.fillRect(0, 0, W, W);
+  ctx.save(); ctx.setTransform(view.zoom, 0, 0, view.zoom, -view.x * view.zoom, -view.y * view.zoom);
+  ctx.fillStyle = mist; ctx.fillRect(0, 0, W, W);
   ctx.save(); ctx.filter = 'blur(7px)'; ctx.font = '200 156px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = '#d7c7ff'; ctx.globalAlpha = .10;
   ctx.fillText(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', hour12: false }).format(now), W / 2, 205); ctx.restore();
   ctx.globalCompositeOperation = 'lighter';
   for (const m of marks) {
+    if (m.type === 'frostHalo') continue;
     const age = now - m.born;
     if (age < 0) continue;
     const fade = Math.max(0, 1 - age / 600000);
@@ -58,11 +95,20 @@ function render() {
       const px = m.anchorX + (m.px - m.anchorX) * spread, py = m.anchorY + (m.py - m.anchorY) * spread;
       ctx.strokeStyle = m.color; ctx.lineWidth = m.width * (.4 + .6 * edge); ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + (mx - px) * grow, py + (my - py) * grow); ctx.stroke();
     } else if (m.type === 'star') {
-      const x = mx + Math.sin(age / 2400 + m.phase) * Math.min(age / 800, 1) * 3 * edge, y = my + Math.min(age / 2000, 1) * m.drift * edge;
+      const x = mx + Math.sin(age / 2400 + m.phase) * Math.min(age / 800, 1) * 3 * edge * (m.scale || 1), y = my + Math.min(age / 2000, 1) * m.drift * edge;
       const r = m.size * (.7 + .3 * Math.sin(now / 900 + m.phase)) * (.35 + .65 * edge);
       ctx.fillStyle = rgba(m.color, .08); ctx.beginPath(); ctx.arc(x, y, r * 2.5, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = m.color; ctx.beginPath(); ctx.arc(x, y, Math.max(.5, r / 2), 0, Math.PI * 2); ctx.fill();
       if (m.size > 3) { ctx.strokeStyle = rgba(m.color, .7); ctx.lineWidth = .7; ctx.beginPath(); ctx.moveTo(x - r * 2, y); ctx.lineTo(x + r * 2, y); ctx.moveTo(x, y - r * 2); ctx.lineTo(x, y + r * 2); ctx.stroke(); }
+    } else if (m.type === 'prism') {
+      const size = m.size * (.2 + .8 * edge) * Math.min(1, age / m.grow);
+      ctx.save(); ctx.translate(mx, my); ctx.rotate(m.angle + Math.sin(now / 5000 + m.phase) * .035);
+      const rainbow = ctx.createLinearGradient(-size, 0, size, 0);
+      for (const [stop, color] of [[0, '#ffabc8'], [.2, '#ffd3a4'], [.38, '#fff3c4'], [.55, '#b8f1df'], [.72, '#b5d6ff'], [1, '#e3b5ff']]) rainbow.addColorStop(stop, color);
+      ctx.fillStyle = rainbow;
+      ctx.beginPath(); ctx.moveTo(-size, 0); ctx.lineTo(-size * .15, -size * .18); ctx.lineTo(size, 0); ctx.lineTo(size * .15, size * .18); ctx.closePath(); ctx.fill();
+      ctx.globalAlpha *= .32; ctx.filter = `blur(${Math.max(.5, 3 * (m.scale || 1))}px)`; ctx.fill(); ctx.filter = 'none';
+      ctx.globalAlpha *= 2; ctx.strokeStyle = '#fff6f2'; ctx.lineWidth = .6 * (m.scale || 1); ctx.beginPath(); ctx.moveTo(-size * .24, 0); ctx.lineTo(size * .24, 0); ctx.moveTo(0, -size * .4); ctx.lineTo(0, size * .4); ctx.stroke(); ctx.restore();
     } else {
       const size = m.size * Math.min(1, age / 1500) * (.2 + .8 * edge);
       ctx.save(); ctx.translate(mx, my); ctx.rotate(m.phase + Math.sin(age / 4000) * .1);
@@ -70,6 +116,7 @@ function render() {
       ctx.fillStyle = '#ffe1ae'; ctx.beginPath(); ctx.arc(0, 0, 1.8, 0, Math.PI * 2); ctx.fill(); ctx.restore();
     }
   }
+  frostOverlay(now);
   ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
   for (const p of people.values()) {
     if (!p.tip || now > p.until || now - p.tipAt > 2400) continue;
@@ -82,6 +129,7 @@ function render() {
     ctx.fillStyle = p.aura.color; ctx.textAlign = 'left'; ctx.fillText(p.aura.name, lx + 12, ly);
   }
   ctx.textAlign = 'center'; ctx.font = '18px system-ui'; ctx.fillStyle = '#b9a5d2'; ctx.fillText('D R E A M S', W / 2, W - 38);
+  ctx.restore();
   if (session) {
     const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000)); $('timer').textContent = String(left).padStart(2, '0');
     if (!left && $('intro').hidden) finish();
@@ -132,12 +180,49 @@ function sample(e, first = false) {
   if (!session || !connected || Date.now() >= deadline) return;
   if (!first && performance.now() - lastSample < 25) return;
   lastSample = performance.now();
-  const rect = canvas.getBoundingClientRect(), p = [Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)), Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height)), newStroke ? 1 : 0];
+  const [sx, sy] = screenPoint(e), [wx, wy] = worldPoint(view, sx, sy);
+  const p = [Math.max(0, Math.min(1, wx / W)), Math.max(0, Math.min(1, wy / W)), newStroke ? 1 : 0, 1 / view.zoom];
   newStroke = false; queue.push(p); const person = people.get(session.token); if (person) pointsFor(person, [p], Date.now() + timeOffset);
 }
-canvas.onpointerdown = e => { if (!session || !connected || drawing || replay || wall) return; drawing = true; newStroke = true; canvas.setPointerCapture(e.pointerId); sample(e, true); };
-canvas.onpointermove = e => { if (drawing) sample(e); };
-canvas.onpointerup = canvas.onpointercancel = () => { drawing = false; newStroke = true; };
+function screenPoint(e) {
+  const rect = canvas.getBoundingClientRect();
+  return [(e.clientX - rect.left) / rect.width * W, (e.clientY - rect.top) / rect.height * W];
+}
+function updateZoom() {
+  $('zoom-level').textContent = `${Number(view.zoom.toFixed(1))}×`;
+  $('zoom-out').disabled = view.zoom <= 1; $('zoom-in').disabled = view.zoom >= 6;
+  newStroke = true;
+}
+function changeZoom(factor) { setView(view, view.zoom * factor); updateZoom(); }
+$('zoom-in').onclick = () => changeZoom(1.5);
+$('zoom-out').onclick = () => changeZoom(1 / 1.5);
+$('zoom-reset').onclick = () => { setView(view, 1); updateZoom(); };
+canvas.addEventListener('wheel', e => {
+  if (wall || replay || !(e.ctrlKey || e.metaKey)) return;
+  e.preventDefault(); const [x, y] = screenPoint(e); setView(view, view.zoom * Math.exp(-e.deltaY * .01), x, y); updateZoom();
+}, { passive: false });
+canvas.onpointerdown = e => {
+  if (wall || replay || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  touches.set(e.pointerId, screenPoint(e)); canvas.setPointerCapture(e.pointerId);
+  if (touches.size >= 2) {
+    drawing = false; newStroke = true;
+    const [a, b] = [...touches.values()], mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    pinch = { zoom: view.zoom, distance: Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1])), anchor: worldPoint(view, ...mid) };
+  } else if (session && connected && Date.now() < deadline) { drawing = true; newStroke = true; sample(e, true); }
+};
+canvas.onpointermove = e => {
+  if (!touches.has(e.pointerId)) return;
+  touches.set(e.pointerId, screenPoint(e));
+  if (pinch && touches.size >= 2) {
+    const [a, b] = [...touches.values()], mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    setView(view, pinch.zoom * Math.hypot(a[0] - b[0], a[1] - b[1]) / pinch.distance, ...mid, pinch.anchor); updateZoom();
+  } else if (drawing) sample(e);
+};
+canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = e => {
+  touches.delete(e.pointerId); drawing = false; newStroke = true;
+  if (!touches.size) pinch = null;
+};
+updateZoom();
 setInterval(async () => {
   if (sending || !session || !queue.length || !connected) return;
   sending = true; const token = session.token, batch = queue.splice(0, 48), packet = { token, seq: ++seq, points: batch };
