@@ -3,11 +3,24 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { createDreams, runtimeConfig } from './server.mjs';
+import { createDreams, runtimeConfig, liveEvents } from './server.mjs';
 import { beginStroke, brushStep, taper } from './public/brushes.js';
 import { createView, setView, worldPoint, SIZE } from './public/view.js';
 import { chooseArea, AREA_ZOOM } from './areas.mjs';
 import { createDelivery } from './public/delivery.js';
+
+test('live stream drops retired ink, keeps needed aura seeds, and leaves replay history intact', () => {
+  const now = 1000000;
+  const events = [
+    { id: 1, type: 'join', session: 'retired', until: 100 },
+    { id: 2, type: 'points', session: 'retired', time: 100 },
+    { id: 3, type: 'join', session: 'recent', until: 200 },
+    { id: 4, type: 'points', session: 'recent', time: now - 500 },
+    { id: 5, type: 'join', session: 'active', until: now + 500 },
+  ];
+  assert.deepEqual(liveEvents(events, now).map(e => e.id), [3, 4, 5]);
+  assert.equal(events.length, 5);
+});
 
 test('drawing survives repeated network failures and retries the same packet before later points', async () => {
   let time = 0, failures = 4, ended = 0; const packets = [];
@@ -160,6 +173,10 @@ test('shared drawing: validation, deduplication, replay after restart, session l
     const join = await post('/api/join', {}), cookie = join.headers.get('set-cookie').split(';')[0], session = await join.json();
     assert.equal(join.status, 200); assert.ok(session.aura.name);
     const restored = await (await fetch(base + '/api/attempt', { headers: { Cookie: cookie } })).json();
+    const bootstrap = await (await fetch(base + '/api/bootstrap', { headers: { Cookie: cookie } })).json();
+    assert.equal(bootstrap.session.token, session.token); assert.equal(bootstrap.duration, 200);
+    assert.equal(bootstrap.retryAt, session.until + 1000); assert.ok(bootstrap.serverTime);
+    assert.equal(bootstrap.events, undefined, 'entry does not wait for the canvas journal');
     assert.equal(restored.session.token, session.token);
     assert.equal(restored.session.until, session.until);
     assert.equal((await (await fetch(base + '/api/attempt')).json()).session, null);
@@ -178,7 +195,10 @@ test('shared drawing: validation, deduplication, replay after restart, session l
     // SSE reconnect sends missed events only.
     const abort = new AbortController();
     const live = await fetch(base + '/api/events', { headers: { 'Last-Event-ID': '1' }, signal: abort.signal });
-    const chunk = new TextDecoder().decode((await live.body.getReader().read()).value); assert.match(chunk, /"type":"points"/); assert.doesNotMatch(chunk, /"type":"join"/); abort.abort();
+    const reader = live.body.getReader(); let chunk = '';
+    while (!chunk.includes('"type":"points"')) chunk += new TextDecoder().decode((await reader.read()).value);
+    assert.match(chunk, /"type":"points"/); assert.doesNotMatch(chunk, /"type":"join"/);
+    assert.ok(chunk.indexOf('event: ready') < chunk.indexOf('"type":"points"'), 'ready arrives before historical geometry'); abort.abort();
     await new Promise(resolve => setTimeout(resolve, 220));
     assert.equal((await post('/api/points', { ...packet, seq: 2 })).status, 403);
     await stop(); base = await start();

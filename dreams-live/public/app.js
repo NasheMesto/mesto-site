@@ -19,10 +19,34 @@ let handMode = false, spaceHeld = false, world = 'unknown';
 $('record').disabled = true;
 const recordLabel = () => world === 'sandbox' ? 'Записать тест' : 'Записать ивент';
 const connectionLabel = () => world === 'sandbox' ? (testMode ? 'Песочница · без ожидания' : 'Песочница · тест') : 'Общий сон · ивент';
-const configReady = fetch('/api/config').then(r => r.json()).then(config => {
+async function bootstrap() {
+  for (;;) {
+    try {
+      const response = await fetch('/api/bootstrap', { signal: AbortSignal.timeout(8000) });
+      if (!response.ok) throw new Error('bootstrap');
+      return await response.json();
+    } catch {
+      $('connection').textContent = 'Подключение медленное · пробуем снова…';
+      await new Promise(resolve => setTimeout(resolve, 1500));
+    }
+  }
+}
+$('start').disabled = true;
+const configReady = bootstrap().then(config => {
   if (!['sandbox', 'event'].includes(config.world)) throw new Error('world');
   world = config.world; testMode = config.testMode; eventCooldown = config.cooldown;
   document.body.dataset.world = world; $('record').textContent = recordLabel(); $('record').disabled = false;
+  timeOffset = config.serverTime - Date.now();
+  $('connection').textContent = connectionLabel(); $('next-aura').hidden = !testMode;
+  if (!wall && !replay) {
+    if (config.session) activate(config.session, config.serverTime);
+    else if (config.retryAt > config.serverTime) {
+      closedAttempt = true; retryAt = Date.now() + config.retryAt - config.serverTime;
+      $('intro').querySelector('h1').textContent = 'Теперь ты часть сна.';
+      $('intro').querySelector('p').textContent = 'Твой след уже здесь. Подожди немного, прежде чем узнать новую ауру.';
+    }
+    $('start').disabled = false; refreshCountdown();
+  }
 }).catch(() => { $('connection').textContent = 'Не удалось подключиться'; });
 $('zoom-controls').hidden = wall || replay;
 if (window.matchMedia('(pointer: fine)').matches) $('discover').querySelector('p').textContent = 'Прокрути колёсико вниз, чтобы отдалить холст. Можешь продолжить рисунок рядом с другими.';
@@ -305,32 +329,28 @@ function refreshCountdown() {
 setInterval(refreshCountdown, 250);
 if (!replay) {
   const stream = new EventSource('/api/events');
-  stream.onmessage = e => accept(JSON.parse(e.data));
+  const incoming = []; let draining = false;
+  function drain() {
+    const began = performance.now();
+    while (incoming.length && performance.now() - began < 4) accept(incoming.shift());
+    if (incoming.length) setTimeout(drain, 0); else draining = false;
+  }
+  stream.onmessage = e => {
+    const event = JSON.parse(e.data);
+    // Small batches keep historical geometry from blocking the entry button.
+    if (event.type === 'points') for (let i = 0; i < event.points.length; i += 8) incoming.push({ ...event, points: event.points.slice(i, i + 8) });
+    else incoming.push(event);
+    if (!draining) { draining = true; setTimeout(drain, 0); }
+  };
   stream.addEventListener('ready', async e => {
-    timeOffset = JSON.parse(e.data).time - Date.now(); connected = true;
+    connected = true;
     await configReady; $('connection').textContent = connectionLabel();
-    if (!wall && !session) {
-      try {
-        const landing = await (await fetch('/api/landing')).json();
-        testMode = landing.testMode; eventCooldown = landing.cooldown;
-        await configReady; $('connection').textContent = connectionLabel();
-        $('next-aura').hidden = !testMode;
-        const { session: saved, serverTime, retryAt: nextAt } = await (await fetch('/api/attempt')).json();
-        if (saved && saved.until > serverTime) activate(saved, serverTime);
-        else if (nextAt && nextAt > serverTime) {
-          closedAttempt = true; retryAt = Date.now() + nextAt - serverTime;
-          $('intro').querySelector('h1').textContent = 'Теперь ты часть сна.';
-          $('intro').querySelector('p').textContent = 'Твой след уже здесь. Подожди немного, прежде чем узнать новую ауру.';
-          refreshCountdown();
-        }
-      } catch { $('message').textContent = 'Не удалось подготовить ауру. Обнови страницу.'; }
-    }
   });
-  stream.onerror = () => { connected = false; drawing = false; newStroke = true; $('connection').textContent = 'Возвращаем связь…'; };
+  stream.onerror = () => { connected = false; $('connection').textContent = 'Обновляем связь с общим холстом…'; };
 }
 async function startAttempt() {
   if (startBusy) return;
-  if (!connected || world === 'unknown') { $('message').textContent = 'Подожди подключения к общему сну.'; return; }
+  if (world === 'unknown') { $('message').textContent = 'Подожди подключения к общему сну.'; return; }
   if (Date.now() < retryAt) { refreshCountdown(); return; }
   startBusy = true; $('start').disabled = true; $('next-aura').disabled = true;
   try {
@@ -349,7 +369,7 @@ $('next-aura').onclick = startAttempt;
 $('discover-close').onclick = () => { $('discover').hidden = true; };
 $('discover-show').onclick = () => { setView(view, 1); updateZoom(); $('discover').hidden = true; };
 function sample(e, first = false) {
-  if (!session || !connected || Date.now() >= deadline) return;
+  if (!session || Date.now() >= deadline) return;
   if (!first && performance.now() - lastSample < 25) return;
   lastSample = performance.now();
   const [sx, sy] = screenPoint(e), [wx, wy] = worldPoint(view, sx, sy);
@@ -419,7 +439,7 @@ canvas.onpointerdown = e => {
     drawing = false; newStroke = true;
     const [a, b] = [...touches.values()], mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
     pinch = { zoom: view.zoom, distance: Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1])), anchor: worldPoint(view, ...mid) };
-  } else if (session && connected && Date.now() < deadline) { drawing = true; newStroke = true; sample(e, true); }
+  } else if (session && Date.now() < deadline) { drawing = true; newStroke = true; sample(e, true); }
 };
 canvas.onpointermove = e => {
   if (touches.has(e.pointerId)) touches.set(e.pointerId, screenPoint(e));
@@ -441,7 +461,7 @@ canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = e =>
 };
 setHandMode(false);
 updateZoom();
-setInterval(() => { if (session && connected) void delivery.flush(); }, 90);
+setInterval(() => { if (session) void delivery.flush(); }, 90);
 
 // Each recording part is a complete playable video, not an arbitrary codec chunk.
 let recorder = null, recording = false, directory = null, part = 0, segmentTimer, recordStart = 0;

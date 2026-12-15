@@ -32,6 +32,11 @@ export function runtimeConfig(env = process.env, dataRoot = path.join(root, 'dat
   if (!['sandbox', 'event'].includes(world)) throw new Error('DREAMS_WORLD must be sandbox or event');
   return { world, testMode: world === 'sandbox' && env.DREAMS_TEST_MODE !== '0', dataDir: path.join(dataRoot, world) };
 }
+export function liveEvents(events, now = Date.now()) {
+  const recent = events.filter(e => e.type === 'points' && e.time > now - 600000);
+  const needed = new Set(recent.map(e => e.session));
+  return events.filter(e => e.type === 'join' ? needed.has(e.session) || e.until > now : e.type === 'points' && e.time > now - 600000);
+}
 export function createDreams({ testMode = false, world = testMode ? 'sandbox' : 'event', dataDir = path.join(root, 'data', world), duration = 60000, cooldown = 60000 } = {}) {
   mkdirSync(dataDir, { recursive: true });
   const journal = path.join(dataDir, 'events.jsonl');
@@ -102,9 +107,11 @@ export function createDreams({ testMode = false, world = testMode ? 'sandbox' : 
       return json(404, { error: 'not_found' });
     }
     if (req.method !== 'GET') return json(405, { error: 'method' });
-    if (url.pathname === '/api/landing' || url.pathname === '/api/config') {
-      if (url.pathname === '/api/landing') cookieFor(req, res);
-      return json(200, { world, testMode, cooldown: testMode ? 0 : cooldown, duration });
+    if (['/api/landing', '/api/config', '/api/bootstrap'].includes(url.pathname)) {
+      const visitor = url.pathname === '/api/config' ? visitorCookie(req) : cookieFor(req, res);
+      const active = visitors.get(visitor), serverTime = Date.now();
+      return json(200, { world, testMode, cooldown: testMode ? 0 : cooldown, duration,
+        ...(url.pathname === '/api/bootstrap' ? { serverTime, session: active && active.until > serverTime ? active : null, retryAt: !testMode && active ? active.until + cooldown : 0 } : {}) });
     }
     if (url.pathname === '/api/attempt') {
       const cookie = visitorCookie(req);
@@ -113,9 +120,11 @@ export function createDreams({ testMode = false, world = testMode ? 'sandbox' : 
     }
     if (url.pathname === '/api/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
-      const after = Number(req.headers['last-event-id'] || url.searchParams.get('after') || 0);
-      for (const event of events) if (event.id > after) res.write(`id: ${event.id}\ndata: ${JSON.stringify(event)}\n\n`);
+      res.flushHeaders();
+      // Announce readiness before history; retired ink is only needed by replay.
       res.write(`event: ready\ndata: ${JSON.stringify({ time: Date.now() })}\n\n`);
+      const after = Number(req.headers['last-event-id'] || url.searchParams.get('after') || 0);
+      for (const event of liveEvents(events)) if (event.id > after) res.write(`id: ${event.id}\ndata: ${JSON.stringify(event)}\n\n`);
       clients.add(res);
       req.on('close', () => clients.delete(res));
       return;
