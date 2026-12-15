@@ -7,6 +7,10 @@ document.body.classList.toggle('wall', wall);
 $('draw-own').hidden = !wall;
 $('intro').hidden = wall || replay; $('wall-controls').hidden = !wall; $('replay-controls').hidden = !replay;
 const W = 1080, people = new Map(), marks = [];
+const perfEnabled = new URLSearchParams(location.search).has('perf');
+let perfReport = null, perfFrames = 0, perfDrawMs = 0, perfLast = performance.now();
+if (perfEnabled) { perfReport = document.createElement('output'); perfReport.id = 'perf-report'; perfReport.className = 'perf-hud'; document.body.append(perfReport); }
+
 const view = createView(), touches = new Map();
 let startBusy = false;
 let pinch = null, mousePan = null, testMode = false, eventCooldown = 60000, hintShown = false, hintAt = 0, closedAttempt = false;
@@ -15,8 +19,10 @@ $('zoom-controls').hidden = wall || replay;
 if (window.matchMedia('(pointer: fine)').matches) $('discover').querySelector('p').textContent = 'Прокрути колёсико вниз, чтобы отдалить холст. Можешь продолжить рисунок рядом с другими.';
 let session = null, deadline = 0, connected = false, clock = Date.now(), timeOffset = 0, replayClock = null;
 let drawing = false, newStroke = true, queue = [], seq = 0, sending = false, lastSample = 0, retryAt = 0;
-const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+const colorCache = new Map();
+const rgb = hex => { if (!colorCache.has(hex)) colorCache.set(hex, [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16))); return colorCache.get(hex); };
 const rgba = (color, alpha) => `rgba(${rgb(color).join(',')},${alpha})`;
+let lastPrune = 0;
 function mark(m) { marks.push(m); if (marks.length > 100000) marks.splice(0, 1000); }
 function pointsFor(p, points, t) {
   for (const [nx, ny, down, scale = 1] of points) {
@@ -47,16 +53,21 @@ const mist = ctx.createRadialGradient(620, 490, 30, 540, 540, 820);
 mist.addColorStop(0, '#1b182d'); mist.addColorStop(1, '#0c0e18');
 // Frost softness follows exactly the grown branches, with no cloud-shaped patches.
 const frostMask = document.createElement('canvas'), blurred = document.createElement('canvas');
-frostMask.width = frostMask.height = blurred.width = blurred.height = 540;
-const maskCtx = frostMask.getContext('2d'), blurCtx = blurred.getContext('2d');
+const featheredMask = document.createElement('canvas');
+frostMask.width = frostMask.height = blurred.width = blurred.height = featheredMask.width = featheredMask.height = 540;
+const maskCtx = frostMask.getContext('2d'), blurCtx = blurred.getContext('2d'), featherCtx = featheredMask.getContext('2d');
+let frostAt = -Infinity, frostView = '', hasFrost = false;
 function visibleMark(m) {
   const margin = 100 * (m.scale || 1);
   return m.anchorX >= view.x - margin && m.anchorX <= view.x + W / view.zoom + margin && m.anchorY >= view.y - margin && m.anchorY <= view.y + W / view.zoom + margin;
 }
 function frostOverlay(now) {
+  const viewKey = `${view.zoom}:${view.x}:${view.y}`;
+  if (viewKey === frostView && now >= frostAt && now - frostAt < 100) { compositeFrost(); return; }
+  frostAt = now; frostView = viewKey;
   maskCtx.setTransform(1, 0, 0, 1, 0, 0); maskCtx.clearRect(0, 0, 540, 540);
   maskCtx.setTransform(view.zoom / 2, 0, 0, view.zoom / 2, -view.x * view.zoom / 2, -view.y * view.zoom / 2);
-  maskCtx.lineCap = 'round'; maskCtx.strokeStyle = '#dfefff'; maskCtx.shadowColor = '#dfefff';
+  maskCtx.lineCap = 'round'; maskCtx.strokeStyle = '#dfefff';
   let count = 0;
   for (const m of marks) {
     if (!m.frost || m.type !== 'line' || !visibleMark(m)) continue;
@@ -68,23 +79,61 @@ function frostOverlay(now) {
     const scale = m.scale || 1;
     maskCtx.globalAlpha = .48 * m.opacity * (1 - age / 600000) * (.2 + .8 * edge);
     maskCtx.lineWidth = (m.width + 2.2 * scale) * (.3 + .7 * edge);
-    maskCtx.shadowBlur = 2 * scale * view.zoom;
     maskCtx.beginPath(); maskCtx.moveTo(px, py); maskCtx.lineTo(px + (x - px) * grow, py + (y - py) * grow); maskCtx.stroke(); count++;
   }
-  if (!count) return;
+  hasFrost = count > 0;
+  if (!hasFrost) return;
+  featherCtx.clearRect(0, 0, 540, 540); featherCtx.filter = 'blur(.8px)'; featherCtx.drawImage(frostMask, 0, 0); featherCtx.filter = 'none';
   blurCtx.setTransform(1, 0, 0, 1, 0, 0); blurCtx.clearRect(0, 0, 540, 540);
   blurCtx.globalCompositeOperation = 'source-over'; blurCtx.filter = 'blur(1.25px)'; blurCtx.drawImage(canvas, 0, 0, 540, 540); blurCtx.filter = 'none';
-  blurCtx.globalCompositeOperation = 'destination-in'; blurCtx.drawImage(frostMask, 0, 0);
+  blurCtx.globalCompositeOperation = 'destination-in'; blurCtx.drawImage(featheredMask, 0, 0);
+  compositeFrost();
+}
+function compositeFrost() {
+  if (!hasFrost) return;
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = .6; ctx.drawImage(blurred, 0, 0, W, W);
-  ctx.globalAlpha = .23; ctx.drawImage(frostMask, 0, 0, W, W); ctx.restore();
+  ctx.globalAlpha = .23; ctx.drawImage(featheredMask, 0, 0, W, W); ctx.restore();
+}
+// Expensive filters and flower paths are drawn once into reusable sprites.
+const clockFace = document.createElement('canvas'); clockFace.width = W; clockFace.height = 250;
+const clockCtx = clockFace.getContext('2d'), clockFormat = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', hour12: false });
+let clockMinute = null;
+function paintClock(now) {
+  const minute = Math.floor(now / 60000);
+  if (minute !== clockMinute) {
+    clockMinute = minute; clockCtx.clearRect(0, 0, W, 250); clockCtx.filter = 'blur(7px)'; clockCtx.font = '200 156px system-ui'; clockCtx.textAlign = 'center'; clockCtx.fillStyle = '#d7c7ff'; clockCtx.globalAlpha = .10;
+    clockCtx.fillText(clockFormat.format(now), W / 2, 205);
+  }
+  ctx.drawImage(clockFace, 0, 0);
+}
+const prismSprite = document.createElement('canvas'); prismSprite.width = 144; prismSprite.height = 80;
+const prismCtx = prismSprite.getContext('2d'); prismCtx.translate(72, 40);
+const spectrum = prismCtx.createLinearGradient(-64, 0, 64, 0);
+for (const [stop, color] of [[0, '#ffabc8'], [.2, '#ffd3a4'], [.38, '#fff3c4'], [.55, '#b8f1df'], [.72, '#b5d6ff'], [1, '#e3b5ff']]) spectrum.addColorStop(stop, color);
+prismCtx.fillStyle = spectrum; prismCtx.beginPath(); prismCtx.moveTo(-64, 0); prismCtx.lineTo(-9.6, -11.52); prismCtx.lineTo(64, 0); prismCtx.lineTo(9.6, 11.52); prismCtx.closePath();
+prismCtx.globalAlpha = .32; prismCtx.filter = 'blur(3px)'; prismCtx.fill(); prismCtx.filter = 'none'; prismCtx.globalAlpha = 1; prismCtx.fill();
+prismCtx.globalAlpha = .64; prismCtx.strokeStyle = '#fff6f2'; prismCtx.lineWidth = .8; prismCtx.beginPath(); prismCtx.moveTo(-15.36, 0); prismCtx.lineTo(15.36, 0); prismCtx.moveTo(0, -25.6); prismCtx.lineTo(0, 25.6); prismCtx.stroke();
+const flowerSprites = new Map();
+function flowerSprite(color) {
+  if (flowerSprites.has(color)) return flowerSprites.get(color);
+  const image = document.createElement('canvas'); image.width = image.height = 128; const pen = image.getContext('2d'); pen.translate(64, 64);
+  for (let i = 0; i < 5; i++) { pen.rotate(Math.PI * 2 / 5); pen.fillStyle = rgba(color, .18); pen.strokeStyle = rgba(color, .55); pen.lineWidth = 1.4; pen.beginPath(); pen.ellipse(0, 17.6, 11.2, 24, 0, 0, Math.PI * 2); pen.fill(); pen.stroke(); }
+  pen.fillStyle = '#ffe1ae'; pen.beginPath(); pen.arc(0, 0, 1.8, 0, Math.PI * 2); pen.fill(); flowerSprites.set(color, image); return image;
 }
 function render() {
+  if (document.hidden && !recording) { requestAnimationFrame(render); return; }
+  const frameStarted = perfEnabled ? performance.now() : 0;
   const now = replayClock ?? Date.now() + timeOffset; clock = now;
+  if (now < lastPrune || now - lastPrune > 2000) {
+    // Completed replay can be restarted from its journal; live history stays on disk.
+    let kept = 0;
+    for (const m of marks) if (m.born > now - 600000) marks[kept++] = m;
+    marks.length = kept; lastPrune = now;
+  }
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.fillStyle = '#0c0e18'; ctx.fillRect(0, 0, W, W);
   ctx.save(); ctx.setTransform(view.zoom, 0, 0, view.zoom, -view.x * view.zoom, -view.y * view.zoom);
   ctx.fillStyle = mist; ctx.fillRect(0, 0, W, W);
-  ctx.save(); ctx.filter = 'blur(7px)'; ctx.font = '200 156px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = '#d7c7ff'; ctx.globalAlpha = .10;
-  ctx.fillText(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', hour12: false }).format(now), W / 2, 205); ctx.restore();
+  paintClock(now);
   ctx.globalCompositeOperation = 'lighter';
   for (const m of marks) {
     if (!visibleMark(m)) continue;
@@ -109,17 +158,11 @@ function render() {
     } else if (m.type === 'prism') {
       const size = m.size * (.2 + .8 * edge) * Math.min(1, age / m.grow);
       ctx.save(); ctx.translate(mx, my); ctx.rotate(m.angle + Math.sin(now / 5000 + m.phase) * .035);
-      const rainbow = ctx.createLinearGradient(-size, 0, size, 0);
-      for (const [stop, color] of [[0, '#ffabc8'], [.2, '#ffd3a4'], [.38, '#fff3c4'], [.55, '#b8f1df'], [.72, '#b5d6ff'], [1, '#e3b5ff']]) rainbow.addColorStop(stop, color);
-      ctx.fillStyle = rainbow;
-      ctx.beginPath(); ctx.moveTo(-size, 0); ctx.lineTo(-size * .15, -size * .18); ctx.lineTo(size, 0); ctx.lineTo(size * .15, size * .18); ctx.closePath(); ctx.fill();
-      ctx.globalAlpha *= .32; ctx.filter = `blur(${Math.max(.5, 3 * (m.scale || 1))}px)`; ctx.fill(); ctx.filter = 'none';
-      ctx.globalAlpha *= 2; ctx.strokeStyle = '#fff6f2'; ctx.lineWidth = .6 * (m.scale || 1); ctx.beginPath(); ctx.moveTo(-size * .24, 0); ctx.lineTo(size * .24, 0); ctx.moveTo(0, -size * .4); ctx.lineTo(0, size * .4); ctx.stroke(); ctx.restore();
+      ctx.drawImage(prismSprite, -size * 1.125, -size * .625, size * 2.25, size * 1.25); ctx.restore();
     } else {
       const size = m.size * Math.min(1, age / 1500) * (.2 + .8 * edge);
       ctx.save(); ctx.translate(mx, my); ctx.rotate(m.phase + Math.sin(age / 4000) * .1);
-      for (let i = 0; i < 5; i++) { ctx.rotate(Math.PI * 2 / 5); ctx.fillStyle = rgba(m.color, .18); ctx.strokeStyle = rgba(m.color, .55); ctx.lineWidth = .7 * (m.scale || 1); ctx.beginPath(); ctx.ellipse(0, size * .55, size * .35, size * .75, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
-      ctx.fillStyle = '#ffe1ae'; ctx.beginPath(); ctx.arc(0, 0, 1.8 * (m.scale || 1), 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      ctx.drawImage(flowerSprite(m.color), -size * 2, -size * 2, size * 4, size * 4); ctx.restore();
     }
   }
   frostOverlay(now);
@@ -148,6 +191,13 @@ function render() {
       hintShown = true; $('discover').hidden = false;
     }
     if (!left && $('intro').hidden) finish();
+  }
+  if (perfEnabled) {
+    const stamp = performance.now(); perfFrames++; perfDrawMs += stamp - frameStarted;
+    if (stamp - perfLast >= 1000) {
+      perfReport.textContent = `FPS ${(perfFrames * 1000 / (stamp - perfLast)).toFixed(1)} · draw ${(perfDrawMs / perfFrames).toFixed(1)} ms · marks ${marks.length}`;
+      perfLast = stamp; perfFrames = 0; perfDrawMs = 0;
+    }
   }
   requestAnimationFrame(render);
 }
