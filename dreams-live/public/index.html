@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#10101b"><title>Dreams · общий сон</title><link rel="stylesheet" href="/style.css"></head>
+<body><main><header><a class="brand" href="/">DREAMS</a><span id="connection" role="status">Подключаемся…</span><a id="wall-link" href="/wall">Общий экран</a></header>
+<section class="stage"><canvas id="canvas" width="1080" height="1080" aria-label="Общий холст Dreams"></canvas><div id="intro" class="intro"><span class="eyebrow">ОДИН ВЕЧЕР · ОБЩИЙ СОН</span><h1>Оставь свой<br>свет.</h1><p>Тебе достанется своя аура.<br>Рисуй пальцем — узор вырастет за тобой.</p><button id="start">Получить ауру · 30 секунд</button><p id="message" role="status"></p></div></section>
+<footer><div><span class="eyebrow" id="hint">ПРИКОСНИСЬ К ОБЩЕМУ СНУ</span><p id="aura">Каждый след становится частью картины</p></div><strong id="timer"></strong></footer>
+<nav id="wall-controls" hidden><button id="fullscreen">Во весь экран</button><label><input type="checkbox" id="save-disk" checked> Сохранять в папку</label><button id="record">Начать запись</button><a href="/replay">Повтор вечера</a><span id="record-status" role="status"></span><div id="downloads"></div></nav>
+<nav id="replay-controls" hidden><label>Скорость <select id="speed"><option value="1">1×</option><option value="10">10×</option><option value="60" selected>60×</option><option value="300">300×</option></select></label><button id="play">Воспроизвести заново</button><span id="replay-status"></span></nav>
+</main><script type="module" src="/app.js"></script></body></html>
