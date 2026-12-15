@@ -75,6 +75,11 @@ export function createDreams({ dataDir = path.join(root, 'data'), duration = 300
       return json(404, { error: 'not_found' });
     }
     if (req.method !== 'GET') return json(405, { error: 'method' });
+    if (url.pathname === '/api/attempt') {
+      const cookie = req.headers.cookie?.match(/(?:^|; )dreams=([a-f0-9-]{36})(?:;|$)/)?.[1];
+      const active = visitors.get(cookie);
+      return json(200, { session: active && active.until > Date.now() ? active : null, serverTime: Date.now() });
+    }
     if (url.pathname === '/api/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
       const after = Number(req.headers['last-event-id'] || url.searchParams.get('after') || 0);
@@ -86,7 +91,7 @@ export function createDreams({ dataDir = path.join(root, 'data'), duration = 300
     }
     if (url.pathname === '/api/history') return json(200, { events, auras });
     if (url.pathname === '/api/health') return json(200, { ok: true, viewers: clients.size, events: events.length });
-    const files = { '/': 'index.html', '/wall': 'index.html', '/replay': 'index.html', '/app.js': 'app.js', '/style.css': 'style.css' };
+    const files = { '/': 'index.html', '/wall': 'index.html', '/replay': 'index.html', '/app.js': 'app.js', '/brushes.js': 'brushes.js', '/style.css': 'style.css' };
     const file = files[url.pathname];
     if (!file) return json(404, { error: 'not_found' });
     res.writeHead(200, { 'Content-Type': file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });

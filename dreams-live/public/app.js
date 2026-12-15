@@ -1,46 +1,32 @@
+import { beginStroke, brushStep, taper } from './brushes.js';
 const $ = id => document.getElementById(id);
 const canvas = $('canvas'), ctx = canvas.getContext('2d', { alpha: false });
 const wall = location.pathname === '/wall', replay = location.pathname === '/replay';
 document.body.classList.toggle('wall', wall);
+$('draw-own').hidden = !wall;
 $('intro').hidden = wall || replay; $('wall-controls').hidden = !wall; $('replay-controls').hidden = !replay;
 const W = 1080, people = new Map(), marks = [];
 let session = null, deadline = 0, connected = false, clock = Date.now(), timeOffset = 0, replayClock = null;
 let drawing = false, newStroke = true, queue = [], seq = 0, sending = false, lastSample = 0, retryAt = 0;
 const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
 const rgba = (color, alpha) => `rgba(${rgb(color).join(',')},${alpha})`;
-function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t ^= t + Math.imul(t ^ t >>> 7, 61 | t); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 function mark(m) { marks.push(m); if (marks.length > 22000) marks.splice(0, 1000); }
-function createStep(p, x, y, t) {
-  const random = rng(p.seed + ++p.steps * 7919), color = p.aura.color;
-  const previous = p.last || [x, y], angle = Math.atan2(y - previous[1], x - previous[0]);
-  mark({ type: 'line', x, y, px: previous[0], py: previous[1], color, born: t, width: 1.4 });
-  if (p.aura.brush === 'dust') {
-    for (let i = 0; i < 4; i++) {
-      const spread = (random() - .5) * 38;
-      mark({ type: 'star', x: x + Math.cos(angle + Math.PI / 2) * spread, y: y + Math.sin(angle + Math.PI / 2) * spread, color, born: t, size: 1 + random() * 3.5, phase: random() * 6, drift: (random() - .5) * 12 });
-    }
-  } else if (p.aura.brush === 'frost') {
-    for (const side of [-1, 1]) {
-      const branch = angle + side * (.55 + random() * .65), length = 12 + random() * 32;
-      const ex = x + Math.cos(branch) * length, ey = y + Math.sin(branch) * length;
-      mark({ type: 'line', x: ex, y: ey, px: x, py: y, color, born: t, width: .9, grow: 1000 });
-      for (let j = 1; j <= 3; j++) for (const fork of [-1, 1]) {
-        const f = j / 4, sx = x + (ex - x) * f, sy = y + (ey - y) * f, a = branch + fork * .65, l = length * (1 - f) * .48;
-        mark({ type: 'line', px: sx, py: sy, x: sx + Math.cos(a) * l, y: sy + Math.sin(a) * l, color, born: t + 180, width: .65, grow: 1500 });
-      }
-    }
-  } else if (p.steps % 4 === 0) {
-    mark({ type: 'flower', x: x + (random() - .5) * 30, y: y + (random() - .5) * 30, color, born: t, size: 7 + random() * 12, phase: random() * 6 });
-  }
-}
 function pointsFor(p, points, t) {
   for (const [nx, ny, down] of points) {
     const x = nx * W, y = ny * W;
-    if (down) p.last = null;
-    const last = p.last || [x, y], distance = Math.hypot(x - last[0], y - last[1]);
-    const n = Math.min(100, Math.max(1, Math.ceil(distance / 7)));
-    for (let i = 1; i <= n; i++) { const xx = last[0] + (x - last[0]) * i / n, yy = last[1] + (y - last[1]) * i / n; createStep(p, xx, yy, t); p.last = [xx, yy]; }
-    p.tip = [x, y]; p.tipAt = t;
+    if (down || !p.stroke) {
+      p.last = [x, y]; p.previousMark = [x, y];
+      p.stroke = beginStroke(p.seed + (p.strokeCount = (p.strokeCount || 0) + 1) * 104729);
+    }
+    const last = p.last, distance = Math.hypot(x - last[0], y - last[1]), start = p.stroke.length;
+    p.stroke.length += distance;
+    // Fixed distance sampling avoids density changes caused by input event frequency.
+    while (distance > 0 && p.stroke.next <= p.stroke.length) {
+      const f = (p.stroke.next - start) / distance, xx = last[0] + (x - last[0]) * f, yy = last[1] + (y - last[1]) * f;
+      for (const m of brushStep(p.stroke, p.aura, xx, yy, p.previousMark, p.stroke.next, t)) mark(m);
+      p.previousMark = [xx, yy]; p.stroke.next += 8;
+    }
+    p.last = [x, y]; p.tip = [x, y]; p.tipAt = t;
   }
 }
 function accept(e) {
@@ -63,19 +49,23 @@ function render() {
     if (age < 0) continue;
     const fade = Math.max(0, 1 - age / 600000);
     if (fade <= 0) continue;
-    ctx.globalAlpha = fade;
+    const edge = taper(m.stroke, m.at);
+    ctx.globalAlpha = fade * (m.opacity ?? 1) * (.25 + .75 * edge);
+    const spread = m.spread ? edge : 1;
+    const mx = m.anchorX + (m.x - m.anchorX) * spread, my = m.anchorY + (m.y - m.anchorY) * spread;
     if (m.type === 'line') {
       const grow = Math.min(1, age / (m.grow || 1));
-      ctx.strokeStyle = rgba(m.color, .72); ctx.lineWidth = m.width; ctx.beginPath(); ctx.moveTo(m.px, m.py); ctx.lineTo(m.px + (m.x - m.px) * grow, m.py + (m.y - m.py) * grow); ctx.stroke();
+      const px = m.anchorX + (m.px - m.anchorX) * spread, py = m.anchorY + (m.py - m.anchorY) * spread;
+      ctx.strokeStyle = m.color; ctx.lineWidth = m.width * (.4 + .6 * edge); ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + (mx - px) * grow, py + (my - py) * grow); ctx.stroke();
     } else if (m.type === 'star') {
-      const x = m.x + Math.sin(age / 2400 + m.phase) * Math.min(age / 800, 1) * 5, y = m.y + Math.min(age / 2000, 1) * m.drift;
-      const r = m.size * (.6 + .4 * Math.sin(now / 900 + m.phase));
-      ctx.fillStyle = rgba(m.color, .18); ctx.beginPath(); ctx.arc(x, y, r * 3, 0, Math.PI * 2); ctx.fill();
+      const x = mx + Math.sin(age / 2400 + m.phase) * Math.min(age / 800, 1) * 3 * edge, y = my + Math.min(age / 2000, 1) * m.drift * edge;
+      const r = m.size * (.7 + .3 * Math.sin(now / 900 + m.phase)) * (.35 + .65 * edge);
+      ctx.fillStyle = rgba(m.color, .08); ctx.beginPath(); ctx.arc(x, y, r * 2.5, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = m.color; ctx.beginPath(); ctx.arc(x, y, Math.max(.5, r / 2), 0, Math.PI * 2); ctx.fill();
       if (m.size > 3) { ctx.strokeStyle = rgba(m.color, .7); ctx.lineWidth = .7; ctx.beginPath(); ctx.moveTo(x - r * 2, y); ctx.lineTo(x + r * 2, y); ctx.moveTo(x, y - r * 2); ctx.lineTo(x, y + r * 2); ctx.stroke(); }
     } else {
-      const size = m.size * Math.min(1, age / 1500);
-      ctx.save(); ctx.translate(m.x, m.y); ctx.rotate(m.phase + Math.sin(age / 4000) * .1);
+      const size = m.size * Math.min(1, age / 1500) * (.2 + .8 * edge);
+      ctx.save(); ctx.translate(mx, my); ctx.rotate(m.phase + Math.sin(age / 4000) * .1);
       for (let i = 0; i < 5; i++) { ctx.rotate(Math.PI * 2 / 5); ctx.fillStyle = rgba(m.color, .18); ctx.strokeStyle = rgba(m.color, .55); ctx.lineWidth = .7; ctx.beginPath(); ctx.ellipse(0, size * .55, size * .35, size * .75, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
       ctx.fillStyle = '#ffe1ae'; ctx.beginPath(); ctx.arc(0, 0, 1.8, 0, Math.PI * 2); ctx.fill(); ctx.restore();
     }
@@ -108,7 +98,20 @@ function finish() {
 if (!replay) {
   const stream = new EventSource('/api/events');
   stream.onmessage = e => accept(JSON.parse(e.data));
-  stream.addEventListener('ready', e => { timeOffset = JSON.parse(e.data).time - Date.now(); connected = true; $('connection').textContent = 'Общий сон · онлайн'; });
+  stream.addEventListener('ready', async e => {
+    timeOffset = JSON.parse(e.data).time - Date.now(); connected = true; $('connection').textContent = 'Общий сон · онлайн';
+    if (!wall && !session) {
+      try {
+        const response = await fetch('/api/attempt');
+        const { session: saved, serverTime } = await response.json();
+        if (saved && saved.until > serverTime) {
+          session = saved; deadline = Date.now() + saved.until - serverTime; seq = saved.seq || 0; newStroke = true;
+          $('intro').hidden = true; $('aura').textContent = saved.aura.name; $('aura').style.color = saved.aura.color;
+          $('hint').textContent = 'ПРОДОЛЖАЙ РИСОВАТЬ СВОЕЙ АУРОЙ';
+        }
+      } catch {}
+    }
+  });
   stream.onerror = () => { connected = false; drawing = false; newStroke = true; $('connection').textContent = 'Возвращаем связь…'; };
 }
 $('start').onclick = async () => {
