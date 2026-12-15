@@ -17,7 +17,12 @@ export const auras = [
   { name: 'Розовый свет преломления', brush: 'prism', color: '#ffd1e9' },
 ];
 
-export function createDreams({ dataDir = path.join(root, 'data'), duration = 60000, cooldown = 60000, testMode = false } = {}) {
+export function runtimeConfig(env = process.env, dataRoot = path.join(root, 'data')) {
+  const world = env.DREAMS_WORLD || (env.DREAMS_TEST_MODE === '1' ? 'sandbox' : 'event');
+  if (!['sandbox', 'event'].includes(world)) throw new Error('DREAMS_WORLD must be sandbox or event');
+  return { world, testMode: world === 'sandbox' && env.DREAMS_TEST_MODE !== '0', dataDir: path.join(dataRoot, world) };
+}
+export function createDreams({ testMode = false, world = testMode ? 'sandbox' : 'event', dataDir = path.join(root, 'data', world), duration = 60000, cooldown = 60000 } = {}) {
   mkdirSync(dataDir, { recursive: true });
   const journal = path.join(dataDir, 'events.jsonl');
   let events = [];
@@ -67,7 +72,7 @@ export function createDreams({ dataDir = path.join(root, 'data'), duration = 600
         const area = freeArea();
         const token = randomUUID(), aura = auras[randomInt(auras.length)];
         const startedAt = Date.now();
-        const session = { token, until: startedAt + duration, startedAt, aura, area, testMode, cooldown: testMode ? 0 : cooldown, seed: randomInt(2147483647), seq: 0, lastAt: 0, count: 0, stroke: 0 };
+        const session = { token, until: startedAt + duration, startedAt, aura, area, world, testMode, cooldown: testMode ? 0 : cooldown, seed: randomInt(2147483647), seq: 0, lastAt: 0, count: 0, stroke: 0 };
         sessions.set(token, session); visitors.set(visitor, session);
         publish({ type: 'join', session: token, aura, seed: session.seed, until: session.until });
         return json(200, { ...session, serverTime: Date.now() });
@@ -87,9 +92,9 @@ export function createDreams({ dataDir = path.join(root, 'data'), duration = 600
       return json(404, { error: 'not_found' });
     }
     if (req.method !== 'GET') return json(405, { error: 'method' });
-    if (url.pathname === '/api/landing') {
-      cookieFor(req, res);
-      return json(200, { testMode, cooldown: testMode ? 0 : cooldown, duration });
+    if (url.pathname === '/api/landing' || url.pathname === '/api/config') {
+      if (url.pathname === '/api/landing') cookieFor(req, res);
+      return json(200, { world, testMode, cooldown: testMode ? 0 : cooldown, duration });
     }
     if (url.pathname === '/api/attempt') {
       const cookie = visitorCookie(req);
@@ -106,7 +111,7 @@ export function createDreams({ dataDir = path.join(root, 'data'), duration = 600
       return;
     }
     if (url.pathname === '/api/history') return json(200, { events, auras });
-    if (url.pathname === '/api/health') return json(200, { ok: true, viewers: clients.size, events: events.length });
+    if (url.pathname === '/api/health') return json(200, { ok: true, world, viewers: clients.size, events: events.length });
     const files = { '/': 'index.html', '/wall': 'index.html', '/replay': 'index.html', '/app.js': 'app.js', '/brushes.js': 'brushes.js', '/view.js': 'view.js', '/style.css': 'style.css' };
     const file = files[url.pathname];
     if (!file) return json(404, { error: 'not_found' });
@@ -124,6 +129,6 @@ export function createDreams({ dataDir = path.join(root, 'data'), duration = 600
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT || 4317), host = process.env.HOST || '127.0.0.1';
-  const testMode = process.env.DREAMS_TEST_MODE === '1';
-  createDreams({ testMode }).listen(port, host, () => console.log(`Dreams: http://${host}:${port} · экран /wall · история /replay · ${testMode ? 'тест без ожидания' : 'ивент с паузой'}`));
+  const config = runtimeConfig();
+  createDreams(config).listen(port, host, () => console.log(`Dreams: http://${host}:${port} · экран /wall · история /replay · ${config.world} · ${config.testMode ? 'тест без ожидания' : 'ивент с паузой'}`));
 }

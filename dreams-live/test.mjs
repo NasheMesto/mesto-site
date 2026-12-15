@@ -3,10 +3,35 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { createDreams } from './server.mjs';
+import { createDreams, runtimeConfig } from './server.mjs';
 import { beginStroke, brushStep, taper } from './public/brushes.js';
 import { createView, setView, worldPoint, SIZE } from './public/view.js';
 import { chooseArea, AREA_ZOOM } from './areas.mjs';
+
+test('sandbox and event use separate journals and reject each other\'s sessions', async () => {
+  const dataRoot = mkdtempSync(path.join(tmpdir(), 'dreams-worlds-'));
+  const sandboxConfig = runtimeConfig({ DREAMS_WORLD: 'sandbox', DREAMS_TEST_MODE: '1' }, dataRoot);
+  const eventConfig = runtimeConfig({ DREAMS_WORLD: 'event', DREAMS_TEST_MODE: '1' }, dataRoot);
+  assert.notEqual(sandboxConfig.dataDir, eventConfig.dataDir); assert.equal(eventConfig.testMode, false);
+  const sandbox = createDreams(sandboxConfig), event = createDreams(eventConfig);
+  await new Promise(resolve => sandbox.listen(0, '127.0.0.1', resolve));
+  await new Promise(resolve => event.listen(0, '127.0.0.1', resolve));
+  const testUrl = `http://127.0.0.1:${sandbox.address().port}`, eventUrl = `http://127.0.0.1:${event.address().port}`;
+  try {
+    const jsonHeaders = { 'Content-Type': 'application/json' };
+    const joined = await (await fetch(testUrl + '/api/join', { method: 'POST', headers: jsonHeaders, body: '{}' })).json();
+    const packet = { token: joined.token, seq: 1, points: [[.2, .2, 1, 1 / 6], [.3, .3, 0, 1 / 6]] };
+    assert.equal((await fetch(testUrl + '/api/points', { method: 'POST', headers: jsonHeaders, body: JSON.stringify(packet) })).status, 200);
+    assert.equal((await (await fetch(testUrl + '/api/history')).json()).events.length, 2);
+    assert.equal((await (await fetch(eventUrl + '/api/history')).json()).events.length, 0);
+    assert.equal((await fetch(eventUrl + '/api/points', { method: 'POST', headers: jsonHeaders, body: JSON.stringify(packet) })).status, 403);
+    assert.equal((await (await fetch(eventUrl + '/api/config')).json()).world, 'event');
+    assert.equal((await (await fetch(testUrl + '/api/config')).json()).world, 'sandbox');
+  } finally {
+    for (const server of [sandbox, event]) { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
+    rmSync(dataRoot, { recursive: true, force: true });
+  }
+});
 
 test('starting areas avoid recent ink and reserve distinct patches for simultaneous visitors', () => {
   const now = Date.now(), first = chooseArea([], [], now, () => 0);

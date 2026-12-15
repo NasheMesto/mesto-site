@@ -14,7 +14,15 @@ if (perfEnabled) { perfReport = document.createElement('output'); perfReport.id 
 const view = createView(), touches = new Map();
 let startBusy = false;
 let pinch = null, mousePan = null, testMode = false, eventCooldown = 60000, hintShown = false, hintAt = 0, closedAttempt = false;
-let handMode = false, spaceHeld = false;
+let handMode = false, spaceHeld = false, world = 'unknown';
+$('record').disabled = true;
+const recordLabel = () => world === 'sandbox' ? 'Записать тест' : 'Записать ивент';
+const connectionLabel = () => world === 'sandbox' ? (testMode ? 'Песочница · без ожидания' : 'Песочница · тест') : 'Общий сон · ивент';
+const configReady = fetch('/api/config').then(r => r.json()).then(config => {
+  if (!['sandbox', 'event'].includes(config.world)) throw new Error('world');
+  world = config.world; testMode = config.testMode; eventCooldown = config.cooldown;
+  document.body.dataset.world = world; $('record').textContent = recordLabel(); $('record').disabled = false;
+}).catch(() => { $('connection').textContent = 'Не удалось подключиться'; });
 $('zoom-controls').hidden = wall || replay;
 if (window.matchMedia('(pointer: fine)').matches) $('discover').querySelector('p').textContent = 'Прокрути колёсико вниз, чтобы отдалить холст. Можешь продолжить рисунок рядом с другими.';
 let session = null, deadline = 0, connected = false, clock = Date.now(), timeOffset = 0, replayClock = null;
@@ -180,7 +188,8 @@ function render() {
     ctx.fillStyle = p.aura.color; ctx.textAlign = 'left'; ctx.fillText(p.aura.name, lx + 12, ly);
   }
   ctx.restore();
-  ctx.textAlign = 'center'; ctx.font = '18px system-ui'; ctx.fillStyle = '#b9a5d2'; ctx.fillText('D R E A M S', W / 2, W - 38);
+  ctx.textAlign = 'center'; ctx.font = '18px system-ui'; ctx.fillStyle = '#b9a5d2'; ctx.fillText(world === 'sandbox' ? 'D R E A M S · П Е С О Ч Н И Ц А' : 'D R E A M S', W / 2, W - 38);
+  if (world === 'sandbox' && wall) { ctx.font = '16px system-ui'; ctx.fillStyle = '#e5c8ff'; ctx.fillText('ТЕСТ · НЕ ЗАПИСЬ ИВЕНТА', W / 2, 36); }
   ctx.restore();
   if (session) {
     const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
@@ -239,12 +248,12 @@ if (!replay) {
   stream.onmessage = e => accept(JSON.parse(e.data));
   stream.addEventListener('ready', async e => {
     timeOffset = JSON.parse(e.data).time - Date.now(); connected = true;
-    $('connection').textContent = testMode ? 'Тест · без ожидания' : 'Общий сон · онлайн';
+    await configReady; $('connection').textContent = connectionLabel();
     if (!wall && !session) {
       try {
         const landing = await (await fetch('/api/landing')).json();
         testMode = landing.testMode; eventCooldown = landing.cooldown;
-        $('connection').textContent = testMode ? 'Тест · без ожидания' : 'Общий сон · онлайн';
+        await configReady; $('connection').textContent = connectionLabel();
         $('next-aura').hidden = !testMode;
         const { session: saved, serverTime, retryAt: nextAt } = await (await fetch('/api/attempt')).json();
         if (saved && saved.until > serverTime) activate(saved, serverTime);
@@ -261,7 +270,7 @@ if (!replay) {
 }
 async function startAttempt() {
   if (startBusy) return;
-  if (!connected || sending) { $('message').textContent = 'Подожди подключения к общему сну.'; return; }
+  if (!connected || sending || world === 'unknown') { $('message').textContent = 'Подожди подключения к общему сну.'; return; }
   if (Date.now() < retryAt) { refreshCountdown(); return; }
   startBusy = true; $('start').disabled = true; $('next-aura').disabled = true;
   try {
@@ -392,9 +401,9 @@ function recordPart(stream) {
   const chunks = [], current = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 6000000 });
   recorder = current; activeRecorders.add(current); const number = ++part;
   current.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
-  current.onerror = () => { recording = false; clearTimeout(segmentTimer); $('record-status').textContent = 'Ошибка записи. Проверь сохранённые части.'; $('record').textContent = 'Начать запись'; stream.getTracks().forEach(t => t.stop()); };
+  current.onerror = () => { recording = false; clearTimeout(segmentTimer); $('record-status').textContent = 'Ошибка записи. Проверь сохранённые части.'; $('record').textContent = recordLabel(); stream.getTracks().forEach(t => t.stop()); };
   current.onstop = async () => {
-    const file = `dreams-${new Date(recordStart).toISOString().replaceAll(':', '-')}-${String(number).padStart(3, '0')}.${mime.includes('mp4') ? 'mp4' : 'webm'}`;
+    const file = `${world === 'sandbox' ? 'TEST-dreams' : 'EVENT-dreams'}-${new Date(recordStart).toISOString().replaceAll(':', '-')}-${String(number).padStart(3, '0')}.${mime.includes('mp4') ? 'mp4' : 'webm'}`;
     const blob = new Blob(chunks, { type: mime });
     try {
       if (directory) { const handle = await directory.getFileHandle(file, { create: true }), writer = await handle.createWritable(); await writer.write(blob); await writer.close(); }
@@ -402,7 +411,7 @@ function recordPart(stream) {
       $('record-status').textContent = `${recording ? 'Идёт запись · ' : ''}сохранена часть ${number}${directory ? ' · в выбранную папку' : ' · скачай по ссылкам ниже'}`;
     } catch { recording = false; $('record-status').textContent = 'Не удалось сохранить видео. Сохрани резервную копию.'; const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = file; link.textContent = 'Скачать резервную копию'; $('downloads').append(link); }
     activeRecorders.delete(current);
-    if (!recording && !activeRecorders.size) { stream.getTracks().forEach(t => t.stop()); $('record').textContent = 'Начать запись'; }
+    if (!recording && !activeRecorders.size) { stream.getTracks().forEach(t => t.stop()); $('record').textContent = recordLabel(); }
   };
   current.start(1000);
   segmentTimer = setTimeout(() => {
