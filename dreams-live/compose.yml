@@ -1,0 +1,14 @@
+services:
+  dreams:
+    build: .
+    restart: unless-stopped
+    expose:
+      - "4317"
+    environment:
+      HOST: 0.0.0.0
+      PORT: "4317"
+      DREAMS_TEST_MODE: "${DREAMS_TEST_MODE:-1}"
+    volumes:
+      - dreams-data:/app/data
+volumes:
+  dreams-data:
