@@ -14,6 +14,7 @@ export function brushStep(stroke, aura, x, y, previous, at, time) {
   return unscaledStep(stroke, aura, x / scale, y / scale, previous.map(v => v / scale), at / scale, time).map(m => {
     const result = { ...m, at, scale };
     for (const key of ['x', 'y', 'px', 'py', 'anchorX', 'anchorY', 'width', 'size', 'drift', 'rx', 'ry']) if (typeof result[key] === 'number') result[key] *= scale;
+    if (m.points) result.points = m.points.map(p => p.map(v => v * scale));
     return result;
   });
 }
@@ -22,25 +23,55 @@ function unscaledStep(stroke, aura, x, y, previous, at, time) {
   const angle = Math.atan2(y - previous[1], x - previous[0]);
   const wave = .5 + .5 * Math.sin(at / 63 + stroke.phase) * Math.sin(at / 117 + stroke.phase2);
   const base = { stroke, at, anchorX: x, anchorY: y, color: aura.color, born: time, frost: aura.brush === 'frost' };
-  const result = [{ ...base, type: 'line', x, y, px: previous[0], py: previous[1], width: .65 + wave * .4, opacity: .22 + wave * .18 }];
+  const result = [{ ...base, type: 'line', x, y, px: previous[0], py: previous[1], width: .55, opacity: aura.brush === 'frost' ? .045 : .018 }];
   const add = m => result.push({ ...base, spread: true, ...m });
-  if (['cloud', 'liquid', 'fire', 'lightning', 'neon'].includes(aura.brush)) {
+  if (aura.brush === 'lightning' && random() < .27 + wave * .25) {
+    const side = random() < .5 ? -1 : 1, heading = angle + side * (.5 + random() * 1.3);
+    const length = 17 + random() ** 1.4 * 65, steps = 4 + Math.floor(random() * 5);
+    let px = x, py = y;
+    for (let i = 1; i <= steps; i++) {
+      const along = length * i / steps, jitter = i === steps ? 0 : (random() - .5) * length * .32;
+      const ex = x + Math.cos(heading) * along - Math.sin(heading) * jitter, ey = y + Math.sin(heading) * along + Math.cos(heading) * jitter;
+      add({ type: 'line', electric: true, px, py, x: ex, y: ey, width: .65 + random() * .45, opacity: .5 + random() * .25, grow: 200, born: time + i * 45 });
+      if (i > 1 && i < steps && random() < .35) {
+        const a = heading + (random() < .5 ? -1 : 1) * (.6 + random());
+        const bx = ex + Math.cos(a) * length * .25, by = ey + Math.sin(a) * length * .25;
+        add({ type: 'line', electric: true, px: ex, py: ey, x: bx, y: by, width: .4, opacity: .35, grow: 300, born: time + i * 45 + 80 });
+      }
+      px = ex; py = ey;
+    }
+  } else if (aura.brush === 'neon' && random() < .21 + wave * .22) {
+    const side = random() < .5 ? -1 : 1, heading = angle + side * (.6 + random() * .9);
+    const length = 17 + random() ** 1.2 * 50, radius = length * (.18 + random() * .26);
+    const points = [[x, y]], stem = length * .6;
+    for (let i = 1; i <= 5; i++) {
+      const t = i / 5;
+      points.push([x + Math.cos(heading) * stem * t, y + Math.sin(heading) * stem * t]);
+    }
+    const sx = points.at(-1)[0], sy = points.at(-1)[1];
+    for (let i = 1; i <= 18; i++) {
+      const t = i / 18, a = t * Math.PI * (1.6 + wave * .9), r = radius * (1 - .65 * t);
+      const u = r * Math.sin(a), v = side * (radius - r * Math.cos(a));
+      points.push([sx + Math.cos(heading) * u - Math.sin(heading) * v, sy + Math.sin(heading) * u + Math.cos(heading) * v]);
+    }
+    add({ type: 'curl', x, y, points, hue: random() * 360, width: .8 + random() * .6, opacity: .65, grow: 700 + random() * 800 });
+  } else if (['cloud', 'liquid', 'fire'].includes(aura.brush)) {
     // Sparse cached motifs, with deterministic variation for live and replay.
-    result[0].opacity = aura.brush === 'cloud' ? .07 : .25;
-    if (aura.brush === 'liquid') result[0].width = 4 + wave * 4;
-    const chance = { cloud: .48, liquid: .38, fire: .55, lightning: .5, neon: .3 }[aura.brush];
+    result[0].opacity = 0;
+    const chance = { cloud: .26, liquid: .32, fire: .38 }[aura.brush];
     if (random() < chance) {
       const offset = (random() - .5) * (aura.brush === 'cloud' ? 25 : 12);
       add({ type: aura.brush, x: x - Math.sin(angle) * offset, y: y + Math.cos(angle) * offset,
         size: { cloud: 24, liquid: 10, fire: 23, lightning: 27, neon: 23 }[aura.brush] * (.55 + random() * .9),
         angle: aura.brush === 'fire' ? (random() - .5) * .5 : angle,
-        phase: random() * Math.PI * 2, variant: Math.floor(random() * 6), opacity: aura.brush === 'cloud' ? .34 : .65,
+        phase: random() * Math.PI * 2, variant: Math.floor(random() * 12), opacity: aura.brush === 'cloud' ? .19 : aura.brush === 'fire' ? .5 : .55,
         grow: 250 + random() * 400 });
     }
   } else if (aura.brush === 'dust') {
-    const count = random() < .22 + wave * .9 ? (random() < .16 ? 2 : 1) : 0;
+    const cluster = (.5 + .5 * Math.sin(at / 38 + stroke.phase2)) ** 8;
+    const count = random() < .2 + wave * .55 + cluster * .5 ? (cluster > .45 ? 2 + Math.floor(random() * 4) : 1) : 0;
     for (let i = 0; i < count; i++) {
-      const spread = (random() - .5) * (12 + wave * 46), along = (random() - .5) * 8;
+      const spread = (random() - .5) * (12 + wave * 46 + cluster * 30), along = (random() - .5) * (8 + cluster * 20);
       add({ type: 'star', x: x + Math.cos(angle + Math.PI / 2) * spread + Math.cos(angle) * along, y: y + Math.sin(angle + Math.PI / 2) * spread + Math.sin(angle) * along, size: .6 + random() ** 3 * 3.8, phase: random() * 6, drift: (random() - .5) * 6, opacity: .3 + random() * .6 });
     }
   } else if (aura.brush === 'prism' && random() < .25 + wave * .38) {

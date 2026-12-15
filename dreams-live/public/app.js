@@ -42,8 +42,7 @@ const configReady = bootstrap().then(config => {
     if (config.session) activate(config.session, config.serverTime);
     else if (config.retryAt > config.serverTime) {
       closedAttempt = true; retryAt = Date.now() + config.retryAt - config.serverTime;
-      $('intro').querySelector('h1').textContent = 'Теперь ты часть сна.';
-      $('intro').querySelector('p').textContent = 'Твой след уже здесь. Подожди немного, прежде чем узнать новую ауру.';
+      showRest();
     }
     $('start').disabled = false; refreshCountdown();
   }
@@ -168,23 +167,26 @@ function auraSprite(type, color, variant) {
   const p = image.getContext('2d'), random = rng(913 + variant * 37);
   p.translate(80, 80); p.lineCap = p.lineJoin = 'round';
   if (type === 'cloud') {
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < 4; i++) {
       const x = (random() - .5) * 64, y = (random() - .5) * 32, r = 17 + random() * 23;
       const g = p.createRadialGradient(x - 3, y - 6, 0, x, y, r);
-      g.addColorStop(0, rgba(color, .5)); g.addColorStop(.55, rgba(color, .22)); g.addColorStop(1, rgba(color, 0));
+      g.addColorStop(0, rgba(color, .32)); g.addColorStop(.55, rgba(color, .11)); g.addColorStop(1, rgba(color, 0));
       p.fillStyle = g; p.fillRect(x - r, y - r, r * 2, r * 2);
     }
   } else if (type === 'liquid') {
-    const g = p.createRadialGradient(-10, -13, 2, 0, 0, 38);
-    g.addColorStop(0, '#f3fffa'); g.addColorStop(.25, rgba(color, .45)); g.addColorStop(.75, rgba(color, .12)); g.addColorStop(1, rgba(color, .65));
-    p.fillStyle = g; p.beginPath(); p.ellipse(0, 0, 38, 24 + random() * 8, -.3, 0, Math.PI * 2); p.fill();
-    p.strokeStyle = '#effffab0'; p.lineWidth = 1.3; p.beginPath(); p.ellipse(-5, -4, 26, 16, -.3, Math.PI * 1.1, Math.PI * 1.6); p.stroke();
-    p.fillStyle = rgba(color, .45); p.beginPath(); p.arc(46, 16, 4 + random() * 4, 0, Math.PI * 2); p.fill();
+    const r = 25 + random() * 19, ry = r * (variant % 4 === 0 ? .77 : .94 + random() * .12);
+    const g = p.createRadialGradient(-r * .3, -ry * .35, 1, 0, 0, r);
+    g.addColorStop(0, rgba(color, .12)); g.addColorStop(.7, rgba(color, .05)); g.addColorStop(1, rgba(color, .6));
+    p.fillStyle = g; p.beginPath(); p.ellipse(0, 0, r, ry, 0, 0, Math.PI * 2); p.fill();
+    p.strokeStyle = rgba(color, .7); p.lineWidth = .7; p.stroke();
+    p.strokeStyle = '#effffa99'; p.lineWidth = .8 + random(); p.beginPath(); p.ellipse(0, 0, r * .78, ry * .8, 0, Math.PI * 1.1, Math.PI * (1.4 + random() * .2)); p.stroke();
+    if (variant % 3 === 0) { p.fillStyle = rgba(color, .25); p.beginPath(); p.arc(r + 8, 15, 3 + random() * 6, 0, 7); p.fill(); }
   } else if (type === 'fire') {
     const g = p.createLinearGradient(0, 30, 0, -60);
-    g.addColorStop(0, rgba(color, 0)); g.addColorStop(.3, rgba(color, .65)); g.addColorStop(.7, '#ffe4adbd'); g.addColorStop(1, '#fff5de00');
+    const flame = color === '#ffbd9c' ? '#ed642b' : '#dc397e';
+    g.addColorStop(0, rgba(flame, 0)); g.addColorStop(.3, rgba(flame, .85)); g.addColorStop(.7, rgba(flame, .65)); g.addColorStop(1, rgba(flame, 0));
     p.fillStyle = g; p.beginPath(); p.moveTo(-22, 27); p.bezierCurveTo(-42, -6, 10, -24, -10 + random() * 24, -64); p.bezierCurveTo(49, -23, 26, 7, 22, 27); p.closePath(); p.fill();
-    p.fillStyle = '#fff2c8ad'; p.beginPath(); p.moveTo(-9, 20); p.quadraticCurveTo(-16, -5, 5, -27); p.quadraticCurveTo(3, -3, 13, 20); p.fill();
+    p.fillStyle = color === '#ffbd9c' ? '#ffae4780' : '#ff739c80'; p.beginPath(); p.moveTo(-9, 20); p.quadraticCurveTo(-16, -5, 5, -27); p.quadraticCurveTo(3, -3, 13, 20); p.fill();
     for (let i = 0; i < 3; i++) { p.fillStyle = rgba(color, .7); p.beginPath(); p.arc((random() - .5) * 65, -35 - random() * 24, 1 + random(), 0, 7); p.fill(); }
   } else {
     p.beginPath();
@@ -222,19 +224,48 @@ function render() {
   paintClock(now);
   ctx.globalCompositeOperation = 'lighter';
   for (const m of marks) {
-    if (!visibleMark(m)) continue;
+    if (m.opacity === 0 || !visibleMark(m)) continue;
     const age = now - m.born;
     if (age < 0) continue;
     const fade = Math.max(0, 1 - age / 600000);
     if (fade <= 0) continue;
     const edge = taper(m.stroke, m.at);
+    ctx.globalCompositeOperation = ['cloud', 'fire', 'liquid'].includes(m.type) ? 'source-over' : 'lighter';
     ctx.globalAlpha = fade * (m.opacity ?? 1) * (.25 + .75 * edge);
     const spread = m.spread ? edge : 1;
     const mx = m.anchorX + (m.x - m.anchorX) * spread, my = m.anchorY + (m.y - m.anchorY) * spread;
     if (m.type === 'line') {
       const grow = Math.min(1, age / (m.grow || 1));
       const px = m.anchorX + (m.px - m.anchorX) * spread, py = m.anchorY + (m.py - m.anchorY) * spread;
-      ctx.strokeStyle = m.color; ctx.lineWidth = m.width * (.4 + .6 * edge); ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + (mx - px) * grow, py + (my - py) * grow); ctx.stroke();
+      ctx.strokeStyle = m.color; ctx.lineWidth = m.width * (.4 + .6 * edge); ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + (mx - px) * grow, py + (my - py) * grow);
+      if (m.electric) { const alpha = ctx.globalAlpha; ctx.globalAlpha *= .12; ctx.lineWidth *= 5; ctx.stroke(); ctx.globalAlpha = alpha; ctx.lineWidth = m.width * (.4 + .6 * edge); }
+      ctx.stroke();
+    } else if (m.type === 'curl') {
+      if (age >= m.grow) {
+        if (!m.curlPath) {
+          m.curlPath = new Path2D(); m.curlPath.moveTo(0, 0);
+          for (const p of m.points.slice(1)) m.curlPath.lineTo(p[0] - m.anchorX, p[1] - m.anchorY);
+        }
+        ctx.save(); ctx.translate(m.anchorX, m.anchorY); ctx.scale(spread, spread);
+        const gradient = ctx.createLinearGradient(0, 0, 50 * m.scale, -35 * m.scale);
+        for (let i = 0; i <= 4; i++) gradient.addColorStop(i / 4, `hsl(${m.hue + i * 75} 85% 75%)`);
+        ctx.strokeStyle = gradient; ctx.lineCap = 'round';
+        const alpha = ctx.globalAlpha;
+        ctx.globalAlpha = alpha * .1; ctx.lineWidth = m.width * 4; ctx.stroke(m.curlPath);
+        ctx.globalAlpha = alpha; ctx.lineWidth = m.width; ctx.stroke(m.curlPath); ctx.restore();
+        continue;
+      }
+      const visible = Math.min(m.points.length - 1, age / m.grow * (m.points.length - 1));
+      const alpha = ctx.globalAlpha;
+      ctx.lineWidth = m.width; ctx.lineCap = 'round';
+      for (let i = 1; i <= Math.ceil(visible); i++) {
+        const a = m.points[i - 1], b = m.points[i], f = Math.min(1, visible - i + 1);
+        const ax = m.anchorX + (a[0] - m.anchorX) * spread, ay = m.anchorY + (a[1] - m.anchorY) * spread;
+        const bx = m.anchorX + (b[0] - m.anchorX) * spread, by = m.anchorY + (b[1] - m.anchorY) * spread;
+        ctx.strokeStyle = `hsl(${m.hue + i * 13} 85% 75%)`; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(ax + (bx - ax) * f, ay + (by - ay) * f);
+        ctx.globalAlpha = alpha * .1; ctx.lineWidth = m.width * 4; ctx.stroke();
+        ctx.globalAlpha = alpha; ctx.lineWidth = m.width; ctx.stroke();
+      }
     } else if (m.type === 'star') {
       const x = mx + Math.sin(age / 2400 + m.phase) * Math.min(age / 800, 1) * 3 * edge * (m.scale || 1), y = my + Math.min(age / 2000, 1) * m.drift * edge;
       const r = m.size * (.7 + .3 * Math.sin(now / 900 + m.phase)) * (.35 + .65 * edge);
@@ -303,21 +334,26 @@ function activate(data, serverTime) {
   focusArea(data.area);
   hintAt = Date.now() + Math.max(0, (data.startedAt || data.until - 60000) + 8000 - serverTime);
   $('timer-hud').hidden = wall || replay;
-  setHandMode(false);
+  $('rest-panel').hidden = true; $('tool-draw').disabled = false; setHandMode(false);
   if (!people.has(data.token)) people.set(data.token, { ...data, steps: 0, last: null });
   $('intro').hidden = true; $('discover').hidden = true; $('message').textContent = '';
   $('aura').textContent = data.aura.name; $('aura').style.color = data.aura.color;
   $('hint').textContent = 'РИСУЙ СВОЕЙ АУРОЙ · ЭТО ТВОЙ УГОЛОК СНА';
+  $('navigation-help').textContent = finePointer ? 'Левая кнопка — кисть · пробел + тащить — перемещение · колесо — зум' : 'Один палец — кисть · два — перемещение и зум. В режиме «Рука» двигай одним пальцем.';
 }
 function finish() {
   if (!session) return;
   retryAt = testMode ? 0 : deadline + eventCooldown;
   drawing = false; closedAttempt = true; $('discover').hidden = true; $('timer-hud').hidden = true;
   $('hint').textContent = 'ТВОЙ СЛЕД ОСТАЛСЯ В ОБЩЕМ СНЕ';
-  $('intro').hidden = false; $('intro').querySelector('h1').textContent = 'Теперь ты часть сна.';
-  $('intro').querySelector('p').textContent = 'Твоя аура осталась на общем холсте. Скоро можно будет узнать новую.';
-  $('start').textContent = 'Узнать новую ауру';
-  session = null; delivery.reset(null); refreshCountdown();
+  session = null; delivery.reset(null); showRest(); refreshCountdown();
+}
+function showRest() {
+  $('intro').hidden = true; $('rest-panel').hidden = false; $('discover').hidden = true;
+  $('tool-draw').disabled = true; setHandMode(true);
+  setView(view, 1); updateZoom();
+  $('hint').textContent = 'РАССМОТРИ ОБЩИЙ СОН';
+  $('navigation-help').textContent = finePointer ? 'Тащи холст для просмотра · колесо — зум' : 'Двигай холст одним пальцем · два пальца — зум';
 }
 function refreshCountdown() {
   if (!closedAttempt || session) return;
@@ -325,6 +361,9 @@ function refreshCountdown() {
   $('countdown').hidden = !wait;
   $('countdown').textContent = wait ? `До новой ауры ${String(Math.floor(wait / 60)).padStart(2, '0')}:${String(wait % 60).padStart(2, '0')}` : '';
   $('start').disabled = wait > 0 || startBusy;
+  $('rest-countdown').textContent = wait ? `До новой ауры ${String(Math.floor(wait / 60)).padStart(2, '0')}:${String(wait % 60).padStart(2, '0')} · приближай и рассматривай холст` : 'Можешь рассматривать общий сон или узнать новую ауру.';
+  $('rest-start').disabled = wait > 0 || startBusy;
+  $('rest-start').hidden = wait > 0;
 }
 setInterval(refreshCountdown, 250);
 if (!replay) {
@@ -365,6 +404,7 @@ async function startAttempt() {
   finally { startBusy = false; $('start').disabled = false; $('next-aura').disabled = false; refreshCountdown(); }
 }
 $('start').onclick = startAttempt;
+$('rest-start').onclick = startAttempt;
 $('next-aura').onclick = startAttempt;
 $('discover-close').onclick = () => { $('discover').hidden = true; };
 $('discover-show').onclick = () => { setView(view, 1); updateZoom(); $('discover').hidden = true; };

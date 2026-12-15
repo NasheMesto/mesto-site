@@ -126,9 +126,37 @@ test('zoom keeps its focal point and turns equal screen brushes into smaller wor
       assert.ok(Math.abs(big[i].anchorY / 3 - small[i].anchorY) < 1e-8);
     }
     if (brush === 'prism') assert.ok(big.some(m => m.type === 'prism'));
-    if (['cloud', 'liquid', 'fire', 'lightning', 'neon'].includes(brush)) assert.ok(big.some(m => m.type === brush));
+    if (['cloud', 'liquid', 'fire'].includes(brush)) assert.ok(big.some(m => m.type === brush));
+    if (brush === 'lightning') assert.ok(big.some(m => m.electric));
+    if (brush === 'neon') {
+      assert.ok(big.some(m => m.type === 'curl'));
+      for (let i = 0; i < big.length; i++) if (big[i].points) {
+        assert.equal(big[i].points.length, small[i].points.length);
+        big[i].points.forEach((p, j) => p.forEach((v, k) => assert.ok(Math.abs(v / 3 - small[i].points[j][k]) < 1e-8)));
+      }
+    }
     if (brush === 'frost') { assert.ok(big.some(m => m.frost)); assert.ok(big.every(m => m.type === 'line')); }
   }
+});
+
+test('new branches start at the hand path, and star clusters alternate with sparse gaps', () => {
+  const generate = brush => {
+    const stroke = beginStroke(375); stroke.length = 2000;
+    return Array.from({ length: 200 }, (_, i) => brushStep(stroke, { brush, color: '#c8bbff' }, i * 8, 100, [i * 8 - 8, 100], i * 8, 1000)).flat();
+  };
+  const curls = generate('neon').filter(m => m.type === 'curl');
+  assert.ok(curls.length > 20);
+  for (const m of curls) assert.deepEqual(m.points[0], [m.anchorX, m.anchorY]);
+  const lightning = generate('lightning').filter(m => m.electric);
+  const groups = Map.groupBy ? Map.groupBy(lightning, m => m.at) : lightning.reduce((map, m) => map.set(m.at, [...(map.get(m.at) || []), m]), new Map());
+  for (const group of groups.values()) {
+    const root = group[0]; assert.equal(root.px, root.anchorX); assert.equal(root.py, root.anchorY);
+    for (const m of group.slice(1)) assert.ok(group.some(parent => parent.x === m.px && parent.y === m.py));
+  }
+  const stars = generate('dust').filter(m => m.type === 'star');
+  const counts = new Map(); for (const m of stars) counts.set(m.at, (counts.get(m.at) || 0) + 1);
+  assert.ok(Math.max(...counts.values()) >= 4); assert.ok(counts.size < 150);
+  for (const brush of ['cloud', 'liquid', 'fire', 'dust']) assert.ok(generate(brush).filter(m => !m.spread).every(m => m.opacity <= .025));
 });
 
 test('brushes taper at both ends and keep seeded, sparse, varied decoration', () => {
