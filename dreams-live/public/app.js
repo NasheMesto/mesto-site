@@ -9,8 +9,9 @@ $('intro').hidden = wall || replay; $('wall-controls').hidden = !wall; $('replay
 const W = 1080, people = new Map(), marks = [];
 const view = createView(), touches = new Map();
 let startBusy = false;
-let pinch = null, testMode = false, eventCooldown = 60000, hintShown = false, closedAttempt = false;
+let pinch = null, mousePan = null, testMode = false, eventCooldown = 60000, hintShown = false, closedAttempt = false;
 $('zoom-controls').hidden = wall || replay;
+if (window.matchMedia('(pointer: fine)').matches) $('discover').querySelector('p').textContent = 'Прокрути колёсико вниз, чтобы отдалить холст. Можешь продолжить рисунок рядом с другими.';
 let session = null, deadline = 0, connected = false, clock = Date.now(), timeOffset = 0, replayClock = null;
 let drawing = false, newStroke = true, queue = [], seq = 0, sending = false, lastSample = 0, retryAt = 0;
 const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
@@ -243,10 +244,20 @@ $('zoom-in').onclick = () => changeZoom(1.5);
 $('zoom-out').onclick = () => changeZoom(1 / 1.5);
 $('zoom-reset').onclick = () => { setView(view, 1); updateZoom(); };
 canvas.addEventListener('wheel', e => {
-  if (wall || replay || !(e.ctrlKey || e.metaKey)) return;
-  e.preventDefault(); const [x, y] = screenPoint(e); setView(view, view.zoom * Math.exp(-e.deltaY * .01), x, y); updateZoom();
+  if (wall || replay) return;
+  e.preventDefault();
+  const [x, y] = screenPoint(e), units = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? W : 1;
+  const delta = Math.max(-300, Math.min(300, e.deltaY * units));
+  setView(view, view.zoom * Math.exp(-delta * (e.ctrlKey || e.metaKey ? .008 : .002)), x, y); updateZoom();
 }, { passive: false });
+canvas.addEventListener('auxclick', e => { if (e.button === 1 && !wall && !replay) e.preventDefault(); });
 canvas.onpointerdown = e => {
+  if (!wall && !replay && e.pointerType === 'mouse' && e.button === 1) {
+    e.preventDefault(); drawing = false; newStroke = true;
+    const [x, y] = screenPoint(e);
+    mousePan = { pointerId: e.pointerId, anchor: worldPoint(view, x, y) };
+    canvas.setPointerCapture(e.pointerId); canvas.style.cursor = 'grabbing'; return;
+  }
   if (wall || replay || (e.pointerType === 'mouse' && e.button !== 0)) return;
   touches.set(e.pointerId, screenPoint(e)); canvas.setPointerCapture(e.pointerId);
   if (touches.size >= 2) {
@@ -256,6 +267,9 @@ canvas.onpointerdown = e => {
   } else if (session && connected && Date.now() < deadline) { drawing = true; newStroke = true; sample(e, true); }
 };
 canvas.onpointermove = e => {
+  if (mousePan?.pointerId === e.pointerId) {
+    const [x, y] = screenPoint(e); setView(view, view.zoom, x, y, mousePan.anchor); return;
+  }
   if (!touches.has(e.pointerId)) return;
   touches.set(e.pointerId, screenPoint(e));
   if (pinch && touches.size >= 2) {
@@ -264,6 +278,7 @@ canvas.onpointermove = e => {
   } else if (drawing) sample(e);
 };
 canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = e => {
+  if (mousePan?.pointerId === e.pointerId) { mousePan = null; canvas.style.cursor = ''; }
   touches.delete(e.pointerId); drawing = false; newStroke = true;
   if (!touches.size) pinch = null;
 };
