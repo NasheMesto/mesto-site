@@ -3,6 +3,7 @@ import { randomUUID, randomInt } from 'node:crypto';
 import { mkdirSync, readFileSync, appendFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { chooseArea } from './areas.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 export const auras = [
@@ -16,7 +17,7 @@ export const auras = [
   { name: 'Розовый свет преломления', brush: 'prism', color: '#ffd1e9' },
 ];
 
-export function createDreams({ dataDir = path.join(root, 'data'), duration = 30000, cooldown = 60000 } = {}) {
+export function createDreams({ dataDir = path.join(root, 'data'), duration = 30000, cooldown = 60000, testMode = false } = {}) {
   mkdirSync(dataDir, { recursive: true });
   const journal = path.join(dataDir, 'events.jsonl');
   let events = [];
@@ -26,6 +27,13 @@ export function createDreams({ dataDir = path.join(root, 'data'), duration = 300
   }
   let nextId = events.at(-1)?.id || 0;
   const clients = new Set(), sessions = new Map(), visitors = new Map();
+  const visitorCookie = req => req.headers.cookie?.match(/(?:^|; )dreams=([a-f0-9-]{36})(?:;|$)/)?.[1];
+  const cookieFor = (req, res) => {
+    const visitor = visitorCookie(req) || randomUUID();
+    res.setHeader('Set-Cookie', `dreams=${visitor}; HttpOnly; SameSite=Lax; Path=/; Max-Age=86400`);
+    return visitor;
+  };
+  const freeArea = () => chooseArea(events, [...sessions.values()].filter(s => s.until > Date.now()).map(s => s.area));
   function publish(data) {
     const event = { ...data, id: ++nextId, time: Date.now() };
     appendFileSync(journal, JSON.stringify(event) + '\n');
@@ -47,18 +55,19 @@ export function createDreams({ dataDir = path.join(root, 'data'), duration = 300
       try {
         for await (const part of req) { raw += part; if (raw.length > 24000) { json(413, { error: 'too_large' }); req.destroy(); return; } }
         body = JSON.parse(raw);
+        if (!body || typeof body !== 'object' || Array.isArray(body)) return json(400, { error: 'invalid_json' });
       } catch { return json(400, { error: 'invalid_json' }); }
       if (url.pathname === '/api/join') {
-        const cookie = req.headers.cookie?.match(/(?:^|; )dreams=([a-f0-9-]{36})(?:;|$)/)?.[1];
-        const visitor = cookie || randomUUID();
+        const visitor = cookieFor(req, res);
         const previous = visitors.get(visitor);
-        if (previous && Date.now() < previous.until + cooldown) return json(429, { error: 'rest', retryAt: previous.until + cooldown });
+        if (!testMode && previous && Date.now() < previous.until + cooldown) return json(429, { error: 'rest', retryAt: previous.until + cooldown });
+        if (testMode && previous) previous.until = Math.min(previous.until, Date.now());
         const active = [...sessions.values()].filter(s => s.until > Date.now()).length;
         if (active >= 12) return json(429, { error: 'busy', retryAt: Date.now() + 5000 });
+        const area = freeArea();
         const token = randomUUID(), aura = auras[randomInt(auras.length)];
-        const session = { token, until: Date.now() + duration, aura, seed: randomInt(2147483647), seq: 0, lastAt: 0, count: 0, stroke: 0 };
+        const session = { token, until: Date.now() + duration, startedAt: Date.now(), aura, area, testMode, cooldown: testMode ? 0 : cooldown, seed: randomInt(2147483647), seq: 0, lastAt: 0, count: 0, stroke: 0 };
         sessions.set(token, session); visitors.set(visitor, session);
-        res.setHeader('Set-Cookie', `dreams=${visitor}; HttpOnly; SameSite=Lax; Path=/; Max-Age=86400`);
         publish({ type: 'join', session: token, aura, seed: session.seed, until: session.until });
         return json(200, { ...session, serverTime: Date.now() });
       }
@@ -68,7 +77,7 @@ export function createDreams({ dataDir = path.join(root, 'data'), duration = 300
         if (!Number.isSafeInteger(body.seq) || body.seq < 1) return json(400, { error: 'sequence' });
         if (body.seq <= session.seq) return json(200, { duplicate: true });
         if (body.seq !== session.seq + 1) return json(409, { error: 'sequence', expected: session.seq + 1 });
-        if (!Array.isArray(body.points) || !body.points.length || body.points.length > 48 || !body.points.every(p => Array.isArray(p) && (p.length === 3 || p.length === 4) && p.every(Number.isFinite) && p[0] >= 0 && p[0] <= 1 && p[1] >= 0 && p[1] <= 1 && (p[2] === 0 || p[2] === 1) && (p.length === 3 || (p[3] >= 1 / 6 && p[3] <= 1)))) return json(400, { error: 'points' });
+        if (!Array.isArray(body.points) || !body.points.length || body.points.length > 48 || !body.points.every(p => Array.isArray(p) && (p.length === 3 || p.length === 4) && p.every(Number.isFinite) && p[0] >= 0 && p[0] <= 1 && p[1] >= 0 && p[1] <= 1 && (p[2] === 0 || p[2] === 1) && (p.length === 3 || (p[3] >= 1 / 24 && p[3] <= 1)))) return json(400, { error: 'points' });
         if (session.count + body.points.length > 2400) return json(429, { error: 'limit' });
         session.count += body.points.length; session.seq = body.seq;
         publish({ type: 'points', session: body.token, seq: body.seq, points: body.points });
@@ -77,10 +86,14 @@ export function createDreams({ dataDir = path.join(root, 'data'), duration = 300
       return json(404, { error: 'not_found' });
     }
     if (req.method !== 'GET') return json(405, { error: 'method' });
+    if (url.pathname === '/api/landing') {
+      cookieFor(req, res);
+      return json(200, { testMode, cooldown: testMode ? 0 : cooldown, duration });
+    }
     if (url.pathname === '/api/attempt') {
-      const cookie = req.headers.cookie?.match(/(?:^|; )dreams=([a-f0-9-]{36})(?:;|$)/)?.[1];
+      const cookie = visitorCookie(req);
       const active = visitors.get(cookie);
-      return json(200, { session: active && active.until > Date.now() ? active : null, serverTime: Date.now() });
+      return json(200, { session: active && active.until > Date.now() ? active : null, retryAt: !testMode && active ? active.until + cooldown : 0, serverTime: Date.now() });
     }
     if (url.pathname === '/api/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
@@ -110,5 +123,6 @@ export function createDreams({ dataDir = path.join(root, 'data'), duration = 300
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT || 4317), host = process.env.HOST || '127.0.0.1';
-  createDreams().listen(port, host, () => console.log(`Dreams: http://${host}:${port} · экран /wall · история /replay`));
+  const testMode = process.env.DREAMS_TEST_MODE === '1';
+  createDreams({ testMode }).listen(port, host, () => console.log(`Dreams: http://${host}:${port} · экран /wall · история /replay · ${testMode ? 'тест без ожидания' : 'ивент с паузой'}`));
 }

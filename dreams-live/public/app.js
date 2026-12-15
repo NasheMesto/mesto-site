@@ -1,5 +1,5 @@
 import { beginStroke, brushStep, taper } from './brushes.js';
-import { createView, setView, worldPoint } from './view.js';
+import { createView, setView, worldPoint, MAX_ZOOM } from './view.js';
 const $ = id => document.getElementById(id);
 const canvas = $('canvas'), ctx = canvas.getContext('2d', { alpha: false });
 const wall = location.pathname === '/wall', replay = location.pathname === '/replay';
@@ -8,13 +8,14 @@ $('draw-own').hidden = !wall;
 $('intro').hidden = wall || replay; $('wall-controls').hidden = !wall; $('replay-controls').hidden = !replay;
 const W = 1080, people = new Map(), marks = [];
 const view = createView(), touches = new Map();
-let pinch = null;
+let startBusy = false;
+let pinch = null, testMode = false, eventCooldown = 60000, hintShown = false, closedAttempt = false;
 $('zoom-controls').hidden = wall || replay;
 let session = null, deadline = 0, connected = false, clock = Date.now(), timeOffset = 0, replayClock = null;
 let drawing = false, newStroke = true, queue = [], seq = 0, sending = false, lastSample = 0, retryAt = 0;
 const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
 const rgba = (color, alpha) => `rgba(${rgb(color).join(',')},${alpha})`;
-function mark(m) { marks.push(m); if (marks.length > 22000) marks.splice(0, 1000); }
+function mark(m) { marks.push(m); if (marks.length > 100000) marks.splice(0, 1000); }
 function pointsFor(p, points, t) {
   for (const [nx, ny, down, scale = 1] of points) {
     const x = nx * W, y = ny * W;
@@ -42,35 +43,38 @@ function accept(e) {
 }
 const mist = ctx.createRadialGradient(620, 490, 30, 540, 540, 820);
 mist.addColorStop(0, '#1b182d'); mist.addColorStop(1, '#0c0e18');
-// A soft opacity mask blends a blurred copy of the scene beneath the frost.
+// Frost softness follows exactly the grown branches, with no cloud-shaped patches.
 const frostMask = document.createElement('canvas'), blurred = document.createElement('canvas');
 frostMask.width = frostMask.height = blurred.width = blurred.height = 540;
 const maskCtx = frostMask.getContext('2d'), blurCtx = blurred.getContext('2d');
-const frostSprite = document.createElement('canvas'); frostSprite.width = frostSprite.height = 128;
-const frostCtx = frostSprite.getContext('2d');
-const frostGradient = frostCtx.createRadialGradient(64, 64, 0, 64, 64, 62);
-frostGradient.addColorStop(0, 'rgba(224,241,255,.75)'); frostGradient.addColorStop(.4, 'rgba(226,239,255,.5)'); frostGradient.addColorStop(1, 'rgba(226,239,255,0)');
-frostCtx.fillStyle = frostGradient; frostCtx.fillRect(0, 0, 128, 128);
+function visibleMark(m) {
+  const margin = 100 * (m.scale || 1);
+  return m.anchorX >= view.x - margin && m.anchorX <= view.x + W / view.zoom + margin && m.anchorY >= view.y - margin && m.anchorY <= view.y + W / view.zoom + margin;
+}
 function frostOverlay(now) {
   maskCtx.setTransform(1, 0, 0, 1, 0, 0); maskCtx.clearRect(0, 0, 540, 540);
   maskCtx.setTransform(view.zoom / 2, 0, 0, view.zoom / 2, -view.x * view.zoom / 2, -view.y * view.zoom / 2);
+  maskCtx.lineCap = 'round'; maskCtx.strokeStyle = '#dfefff'; maskCtx.shadowColor = '#dfefff';
   let count = 0;
   for (const m of marks) {
-    if (m.type !== 'frostHalo') continue;
+    if (!m.frost || m.type !== 'line' || !visibleMark(m)) continue;
     const age = now - m.born;
     if (age <= 0 || age > 600000) continue;
-    const edge = taper(m.stroke, m.at), grow = Math.min(1, age / m.grow), radius = edge * grow;
-    const x = m.anchorX + (m.x - m.anchorX) * edge, y = m.anchorY + (m.y - m.anchorY) * edge;
-    maskCtx.save(); maskCtx.translate(x, y); maskCtx.rotate(m.angle);
-    maskCtx.globalAlpha = m.opacity * (1 - age / 600000) * (.2 + .8 * edge);
-    maskCtx.drawImage(frostSprite, -m.rx * radius, -m.ry * radius, m.rx * radius * 2, m.ry * radius * 2); maskCtx.restore(); count++;
+    const edge = taper(m.stroke, m.at), grow = Math.min(1, age / (m.grow || 1)), spread = m.spread ? edge : 1;
+    const px = m.anchorX + (m.px - m.anchorX) * spread, py = m.anchorY + (m.py - m.anchorY) * spread;
+    const x = m.anchorX + (m.x - m.anchorX) * spread, y = m.anchorY + (m.y - m.anchorY) * spread;
+    const scale = m.scale || 1;
+    maskCtx.globalAlpha = .48 * m.opacity * (1 - age / 600000) * (.2 + .8 * edge);
+    maskCtx.lineWidth = (m.width + 2.2 * scale) * (.3 + .7 * edge);
+    maskCtx.shadowBlur = 2 * scale * view.zoom;
+    maskCtx.beginPath(); maskCtx.moveTo(px, py); maskCtx.lineTo(px + (x - px) * grow, py + (y - py) * grow); maskCtx.stroke(); count++;
   }
   if (!count) return;
   blurCtx.setTransform(1, 0, 0, 1, 0, 0); blurCtx.clearRect(0, 0, 540, 540);
-  blurCtx.globalCompositeOperation = 'source-over'; blurCtx.filter = 'blur(3px)'; blurCtx.drawImage(canvas, 0, 0, 540, 540); blurCtx.filter = 'none';
+  blurCtx.globalCompositeOperation = 'source-over'; blurCtx.filter = 'blur(1.25px)'; blurCtx.drawImage(canvas, 0, 0, 540, 540); blurCtx.filter = 'none';
   blurCtx.globalCompositeOperation = 'destination-in'; blurCtx.drawImage(frostMask, 0, 0);
-  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.drawImage(blurred, 0, 0, W, W);
-  ctx.globalAlpha = .25; ctx.drawImage(frostMask, 0, 0, W, W); ctx.restore();
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = .6; ctx.drawImage(blurred, 0, 0, W, W);
+  ctx.globalAlpha = .23; ctx.drawImage(frostMask, 0, 0, W, W); ctx.restore();
 }
 function render() {
   const now = replayClock ?? Date.now() + timeOffset; clock = now;
@@ -81,7 +85,7 @@ function render() {
   ctx.fillText(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', hour12: false }).format(now), W / 2, 205); ctx.restore();
   ctx.globalCompositeOperation = 'lighter';
   for (const m of marks) {
-    if (m.type === 'frostHalo') continue;
+    if (!visibleMark(m)) continue;
     const age = now - m.born;
     if (age < 0) continue;
     const fade = Math.max(0, 1 - age / 600000);
@@ -98,8 +102,8 @@ function render() {
       const x = mx + Math.sin(age / 2400 + m.phase) * Math.min(age / 800, 1) * 3 * edge * (m.scale || 1), y = my + Math.min(age / 2000, 1) * m.drift * edge;
       const r = m.size * (.7 + .3 * Math.sin(now / 900 + m.phase)) * (.35 + .65 * edge);
       ctx.fillStyle = rgba(m.color, .08); ctx.beginPath(); ctx.arc(x, y, r * 2.5, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = m.color; ctx.beginPath(); ctx.arc(x, y, Math.max(.5, r / 2), 0, Math.PI * 2); ctx.fill();
-      if (m.size > 3) { ctx.strokeStyle = rgba(m.color, .7); ctx.lineWidth = .7; ctx.beginPath(); ctx.moveTo(x - r * 2, y); ctx.lineTo(x + r * 2, y); ctx.moveTo(x, y - r * 2); ctx.lineTo(x, y + r * 2); ctx.stroke(); }
+      ctx.fillStyle = m.color; ctx.beginPath(); ctx.arc(x, y, Math.max(.45 * (m.scale || 1), r / 2), 0, Math.PI * 2); ctx.fill();
+      if (m.size / (m.scale || 1) > 3) { ctx.strokeStyle = rgba(m.color, .7); ctx.lineWidth = .7 * (m.scale || 1); ctx.beginPath(); ctx.moveTo(x - r * 2, y); ctx.lineTo(x + r * 2, y); ctx.moveTo(x, y - r * 2); ctx.lineTo(x, y + r * 2); ctx.stroke(); }
     } else if (m.type === 'prism') {
       const size = m.size * (.2 + .8 * edge) * Math.min(1, age / m.grow);
       ctx.save(); ctx.translate(mx, my); ctx.rotate(m.angle + Math.sin(now / 5000 + m.phase) * .035);
@@ -112,15 +116,17 @@ function render() {
     } else {
       const size = m.size * Math.min(1, age / 1500) * (.2 + .8 * edge);
       ctx.save(); ctx.translate(mx, my); ctx.rotate(m.phase + Math.sin(age / 4000) * .1);
-      for (let i = 0; i < 5; i++) { ctx.rotate(Math.PI * 2 / 5); ctx.fillStyle = rgba(m.color, .18); ctx.strokeStyle = rgba(m.color, .55); ctx.lineWidth = .7; ctx.beginPath(); ctx.ellipse(0, size * .55, size * .35, size * .75, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
-      ctx.fillStyle = '#ffe1ae'; ctx.beginPath(); ctx.arc(0, 0, 1.8, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      for (let i = 0; i < 5; i++) { ctx.rotate(Math.PI * 2 / 5); ctx.fillStyle = rgba(m.color, .18); ctx.strokeStyle = rgba(m.color, .55); ctx.lineWidth = .7 * (m.scale || 1); ctx.beginPath(); ctx.ellipse(0, size * .55, size * .35, size * .75, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+      ctx.fillStyle = '#ffe1ae'; ctx.beginPath(); ctx.arc(0, 0, 1.8 * (m.scale || 1), 0, Math.PI * 2); ctx.fill(); ctx.restore();
     }
   }
   frostOverlay(now);
   ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
   for (const p of people.values()) {
     if (!p.tip || now > p.until || now - p.tipAt > 2400) continue;
-    const [x, y] = p.tip;
+    const x = (p.tip[0] - view.x) * view.zoom, y = (p.tip[1] - view.y) * view.zoom;
+    if (x < -20 || y < -20 || x > W + 20 || y > W + 20) continue;
     ctx.strokeStyle = p.aura.color; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(x, y, 11 + Math.sin(now / 200) * 2, 0, Math.PI * 2); ctx.stroke();
     ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, 2, 0, Math.PI * 2); ctx.fill();
     ctx.font = '14px system-ui'; const width = ctx.measureText(p.aura.name).width + 24;
@@ -128,54 +134,93 @@ function render() {
     ctx.fillStyle = '#1a1829e8'; ctx.beginPath(); ctx.roundRect(lx, ly - 22, width, 32, 14); ctx.fill(); ctx.strokeStyle = rgba(p.aura.color, .35); ctx.stroke();
     ctx.fillStyle = p.aura.color; ctx.textAlign = 'left'; ctx.fillText(p.aura.name, lx + 12, ly);
   }
+  ctx.restore();
   ctx.textAlign = 'center'; ctx.font = '18px system-ui'; ctx.fillStyle = '#b9a5d2'; ctx.fillText('D R E A M S', W / 2, W - 38);
   ctx.restore();
   if (session) {
     const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000)); $('timer').textContent = String(left).padStart(2, '0');
+    if (!hintShown && Date.now() >= deadline - 22000 && left > 0) {
+      hintShown = true; $('discover').hidden = false;
+    }
     if (!left && $('intro').hidden) finish();
   }
   requestAnimationFrame(render);
 }
-function finish() {
-  drawing = false; $('hint').textContent = 'ТВОЙ СЛЕД ОСТАЛСЯ В ОБЩЕМ СНЕ';
-  $('intro').hidden = false; $('intro').querySelector('h1').textContent = 'Теперь ты часть сна.';
-  $('intro').querySelector('p').textContent = 'Посмотри, как другие ауры продолжают твою историю.';
-  $('start').textContent = 'Получить новую ауру'; retryAt = Date.now() + 60000;
-  session = null; queue = [];
+function focusArea(area) {
+  if (!area || wall || replay) return;
+  setView(view, area.zoom, 0, 0, [area.x * W, area.y * W]); updateZoom();
 }
+function activate(data, serverTime) {
+  session = data; deadline = Date.now() + data.until - serverTime; seq = data.seq || 0; queue = []; newStroke = true; closedAttempt = false; hintShown = false;
+  focusArea(data.area);
+  if (!people.has(data.token)) people.set(data.token, { ...data, steps: 0, last: null });
+  $('intro').hidden = true; $('discover').hidden = true; $('message').textContent = '';
+  $('aura').textContent = data.aura.name; $('aura').style.color = data.aura.color;
+  $('hint').textContent = 'РИСУЙ СВОЕЙ АУРОЙ · ЭТО ТВОЙ УГОЛОК СНА';
+}
+function finish() {
+  if (!session) return;
+  retryAt = testMode ? 0 : deadline + eventCooldown;
+  drawing = false; closedAttempt = true; $('discover').hidden = true;
+  $('hint').textContent = 'ТВОЙ СЛЕД ОСТАЛСЯ В ОБЩЕМ СНЕ';
+  $('intro').hidden = false; $('intro').querySelector('h1').textContent = 'Теперь ты часть сна.';
+  $('intro').querySelector('p').textContent = 'Твоя аура осталась на общем холсте. Скоро можно будет узнать новую.';
+  $('start').textContent = 'Узнать новую ауру';
+  session = null; queue = []; refreshCountdown();
+}
+function refreshCountdown() {
+  if (!closedAttempt || session) return;
+  const wait = Math.max(0, Math.ceil((retryAt - Date.now()) / 1000));
+  $('countdown').hidden = !wait;
+  $('countdown').textContent = wait ? `До новой ауры ${String(Math.floor(wait / 60)).padStart(2, '0')}:${String(wait % 60).padStart(2, '0')}` : '';
+  $('start').disabled = wait > 0 || startBusy;
+}
+setInterval(refreshCountdown, 250);
 if (!replay) {
   const stream = new EventSource('/api/events');
   stream.onmessage = e => accept(JSON.parse(e.data));
   stream.addEventListener('ready', async e => {
-    timeOffset = JSON.parse(e.data).time - Date.now(); connected = true; $('connection').textContent = 'Общий сон · онлайн';
+    timeOffset = JSON.parse(e.data).time - Date.now(); connected = true;
+    $('connection').textContent = testMode ? 'Тест · без ожидания' : 'Общий сон · онлайн';
     if (!wall && !session) {
       try {
-        const response = await fetch('/api/attempt');
-        const { session: saved, serverTime } = await response.json();
-        if (saved && saved.until > serverTime) {
-          session = saved; deadline = Date.now() + saved.until - serverTime; seq = saved.seq || 0; newStroke = true;
-          $('intro').hidden = true; $('aura').textContent = saved.aura.name; $('aura').style.color = saved.aura.color;
-          $('hint').textContent = 'ПРОДОЛЖАЙ РИСОВАТЬ СВОЕЙ АУРОЙ';
+        const landing = await (await fetch('/api/landing')).json();
+        testMode = landing.testMode; eventCooldown = landing.cooldown;
+        $('connection').textContent = testMode ? 'Тест · без ожидания' : 'Общий сон · онлайн';
+        $('next-aura').hidden = !testMode;
+        const { session: saved, serverTime, retryAt: nextAt } = await (await fetch('/api/attempt')).json();
+        if (saved && saved.until > serverTime) activate(saved, serverTime);
+        else if (nextAt && nextAt > serverTime) {
+          closedAttempt = true; retryAt = Date.now() + nextAt - serverTime;
+          $('intro').querySelector('h1').textContent = 'Теперь ты часть сна.';
+          $('intro').querySelector('p').textContent = 'Твой след уже здесь. Подожди немного, прежде чем узнать новую ауру.';
+          refreshCountdown();
         }
-      } catch {}
+      } catch { $('message').textContent = 'Не удалось подготовить ауру. Обнови страницу.'; }
     }
   });
   stream.onerror = () => { connected = false; drawing = false; newStroke = true; $('connection').textContent = 'Возвращаем связь…'; };
 }
-$('start').onclick = async () => {
-  if (!connected) { $('message').textContent = 'Подожди подключения к общему сну.'; return; }
-  if (Date.now() < retryAt) { $('message').textContent = `Ещё ${Math.ceil((retryAt - Date.now()) / 1000)} сек. — пока посмотри на общий сон.`; return; }
-  $('start').disabled = true;
+async function startAttempt() {
+  if (startBusy) return;
+  if (!connected || sending) { $('message').textContent = 'Подожди подключения к общему сну.'; return; }
+  if (Date.now() < retryAt) { refreshCountdown(); return; }
+  startBusy = true; $('start').disabled = true; $('next-aura').disabled = true;
   try {
     const res = await fetch('/api/join', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
     const data = await res.json();
-    if (!res.ok) { retryAt = data.retryAt || 0; throw new Error(data.error === 'busy' ? 'Сейчас рисуют другие. Попробуй через несколько секунд.' : 'Дай другим оставить след. Твоя следующая аура скоро появится.'); }
-    session = data; deadline = Date.now() + data.until - data.serverTime; seq = 0; queue = []; newStroke = true;
-    // The join event may arrive before or after the HTTP response.
-    if (!people.has(data.token)) people.set(data.token, { ...data, steps: 0, last: null });
-    $('intro').hidden = true; $('aura').textContent = data.aura.name; $('aura').style.color = data.aura.color; $('hint').textContent = 'РИСУЙ ПАЛЬЦЕМ · УЗОР ВЫРАСТЕТ ЗА ТОБОЙ';
-  } catch (e) { $('message').textContent = e.message; } finally { $('start').disabled = false; }
-};
+    if (!res.ok) {
+      retryAt = data.retryAt ? Date.now() + data.retryAt - (Date.now() + timeOffset) : 0;
+      throw new Error(data.error === 'busy' ? 'Сейчас рисуют другие. Попробуй через несколько секунд.' : 'Твоя следующая аура скоро появится.');
+    }
+    activate(data, data.serverTime);
+  } catch (e) { $('message').textContent = e.message; }
+  finally { startBusy = false; $('start').disabled = false; $('next-aura').disabled = false; refreshCountdown(); }
+}
+$('start').onclick = startAttempt;
+$('next-aura').onclick = startAttempt;
+$('discover-close').onclick = () => { $('discover').hidden = true; };
+$('discover-show').onclick = () => { setView(view, 1); updateZoom(); $('discover').hidden = true; };
 function sample(e, first = false) {
   if (!session || !connected || Date.now() >= deadline) return;
   if (!first && performance.now() - lastSample < 25) return;
@@ -190,7 +235,7 @@ function screenPoint(e) {
 }
 function updateZoom() {
   $('zoom-level').textContent = `${Number(view.zoom.toFixed(1))}×`;
-  $('zoom-out').disabled = view.zoom <= 1; $('zoom-in').disabled = view.zoom >= 6;
+  $('zoom-out').disabled = view.zoom <= 1; $('zoom-in').disabled = view.zoom >= MAX_ZOOM;
   newStroke = true;
 }
 function changeZoom(factor) { setView(view, view.zoom * factor); updateZoom(); }

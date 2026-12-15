@@ -6,6 +6,20 @@ import path from 'node:path';
 import { createDreams } from './server.mjs';
 import { beginStroke, brushStep, taper } from './public/brushes.js';
 import { createView, setView, worldPoint, SIZE } from './public/view.js';
+import { chooseArea, AREA_ZOOM } from './areas.mjs';
+
+test('starting areas avoid recent ink and reserve distinct patches for simultaneous visitors', () => {
+  const now = Date.now(), first = chooseArea([], [], now, () => 0);
+  assert.equal(first.zoom, 6);
+  const next = chooseArea([], [first], now, () => 0);
+  assert.notDeepEqual(next, first);
+  const ink = [{ type: 'points', time: now, points: [[.02, .02, 1], [.15, .15, 0]] }];
+  assert.notDeepEqual(chooseArea(ink, [], now, () => 0), first);
+  assert.deepEqual(chooseArea([{ ...ink[0], time: now - 600001 }], [], now, () => 0), first);
+  const areas = [];
+  for (let i = 0; i < AREA_ZOOM ** 2; i++) areas.push(chooseArea([], areas, now, () => 0));
+  assert.equal(new Set(areas.map(a => `${a.column}:${a.row}`)).size, 36);
+});
 
 test('zoom keeps its focal point and turns equal screen brushes into smaller world brushes', () => {
   const view = createView(), anchor = worldPoint(view, 400, 300);
@@ -14,7 +28,7 @@ test('zoom keeps its focal point and turns equal screen brushes into smaller wor
   const left = worldPoint(view, 400, 300), right = worldPoint(view, 430, 300);
   assert.ok(Math.abs(right[0] - left[0] - 10) < 1e-8);
   setView(view, 99, 0, 0, [SIZE * 2, SIZE * 2]);
-  assert.equal(view.zoom, 6); assert.equal(view.x, SIZE - SIZE / 6);
+  assert.equal(view.zoom, 24); assert.equal(view.x, SIZE - SIZE / 24);
   setView(view, 1); assert.equal(view.x, 0); assert.equal(view.y, 0);
   for (const brush of ['dust', 'frost', 'bloom', 'prism']) {
     const full = beginStroke(123), fine = beginStroke(123, 1 / 3);
@@ -30,7 +44,7 @@ test('zoom keeps its focal point and turns equal screen brushes into smaller wor
       assert.ok(Math.abs(big[i].anchorY / 3 - small[i].anchorY) < 1e-8);
     }
     if (brush === 'prism') assert.ok(big.some(m => m.type === 'prism'));
-    if (brush === 'frost') assert.ok(big.some(m => m.type === 'frostHalo'));
+    if (brush === 'frost') { assert.ok(big.some(m => m.frost)); assert.ok(big.every(m => m.type === 'line')); }
   }
 });
 
@@ -50,7 +64,7 @@ test('brushes taper at both ends and keep seeded, sparse, varied decoration', ()
   const frost = generate('frost'), dust = generate('dust');
   assert.deepEqual(frost, generate('frost'));
   const roots = frost.filter(m => m.spread && m.px === m.anchorX && m.py === m.anchorY);
-  assert.ok(roots.length > 50 && roots.length < 240, 'fewer roots than the old 400 uniform branches');
+  assert.ok(roots.length > 100 && roots.length < 320, 'moderate branching between the sparse and original brushes');
   const lengths = roots.map(m => Math.hypot(m.x - m.px, m.y - m.py));
   assert.ok(Math.max(...lengths) > Math.min(...lengths) * 2);
   const groups = new Map(); for (const m of roots) groups.set(m.at, (groups.get(m.at) || 0) + 1);
@@ -102,4 +116,30 @@ test('shared drawing: validation, deduplication, replay after restart, session l
     const res = await post('/api/join', {}); assert.equal(res.status, 200);
     const history = await (await fetch(base + '/api/history')).json(); assert.equal(history.events.at(-1).id, 4);
   } finally { if (server?.listening) await stop(); rmSync(dataDir, { recursive: true, force: true }); }
+});
+
+test('test mode allows immediate retries while event mode keeps the pause', async () => {
+  const dataDir = mkdtempSync(path.join(tmpdir(), 'dreams-mode-'));
+  const server = createDreams({ dataDir, testMode: true });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const landing = await fetch(base + '/api/landing'), cookie = landing.headers.get('set-cookie').split(';')[0], info = await landing.json();
+    assert.equal(info.testMode, true); assert.equal(info.cooldown, 0);
+    const otherRes = await fetch(base + '/api/join', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    const other = await otherRes.json();
+    let old;
+    for (let i = 0; i < 15; i++) {
+      const res = await fetch(base + '/api/join', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: '{}' });
+      assert.equal(res.status, 200, 'no cooldown or accumulated active slots for the same tester');
+      const data = await res.json(); assert.equal(data.cooldown, 0); assert.equal(data.area.zoom, 6); assert.notDeepEqual(data.area, other.area);
+      if (old) {
+        const expired = await fetch(base + '/api/points', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: old.token, seq: 1, points: [[.2, .2, 1, 1 / 24]] }) });
+        assert.equal(expired.status, 403);
+      }
+      old = data;
+    }
+    const packet = { token: old.token, seq: 1, points: [[.2, .2, 1, 1 / 24]] };
+    assert.equal((await fetch(base + '/api/points', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(packet) })).status, 200);
+  } finally { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); rmSync(dataDir, { recursive: true, force: true }); }
 });
