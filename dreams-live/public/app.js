@@ -1,4 +1,4 @@
-import { beginStroke, brushStep, taper } from './brushes.js';
+import { beginStroke, brushStep, taper, rng } from './brushes.js';
 import { createView, setView, worldPoint, MAX_ZOOM } from './view.js';
 const $ = id => document.getElementById(id);
 const canvas = $('canvas'), ctx = canvas.getContext('2d', { alpha: false });
@@ -128,6 +128,52 @@ function flowerSprite(color) {
   for (let i = 0; i < 5; i++) { pen.rotate(Math.PI * 2 / 5); pen.fillStyle = rgba(color, .18); pen.strokeStyle = rgba(color, .55); pen.lineWidth = 1.4; pen.beginPath(); pen.ellipse(0, 17.6, 11.2, 24, 0, 0, Math.PI * 2); pen.fill(); pen.stroke(); }
   pen.fillStyle = '#ffe1ae'; pen.beginPath(); pen.arc(0, 0, 1.8, 0, Math.PI * 2); pen.fill(); flowerSprites.set(color, image); return image;
 }
+const auraSprites = new Map();
+function auraSprite(type, color, variant) {
+  const key = `${type}:${color}:${variant}`;
+  if (auraSprites.has(key)) return auraSprites.get(key);
+  const image = document.createElement('canvas'); image.width = image.height = 160;
+  const p = image.getContext('2d'), random = rng(913 + variant * 37);
+  p.translate(80, 80); p.lineCap = p.lineJoin = 'round';
+  if (type === 'cloud') {
+    for (let i = 0; i < 7; i++) {
+      const x = (random() - .5) * 64, y = (random() - .5) * 32, r = 17 + random() * 23;
+      const g = p.createRadialGradient(x - 3, y - 6, 0, x, y, r);
+      g.addColorStop(0, rgba(color, .5)); g.addColorStop(.55, rgba(color, .22)); g.addColorStop(1, rgba(color, 0));
+      p.fillStyle = g; p.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+  } else if (type === 'liquid') {
+    const g = p.createRadialGradient(-10, -13, 2, 0, 0, 38);
+    g.addColorStop(0, '#f3fffa'); g.addColorStop(.25, rgba(color, .45)); g.addColorStop(.75, rgba(color, .12)); g.addColorStop(1, rgba(color, .65));
+    p.fillStyle = g; p.beginPath(); p.ellipse(0, 0, 38, 24 + random() * 8, -.3, 0, Math.PI * 2); p.fill();
+    p.strokeStyle = '#effffab0'; p.lineWidth = 1.3; p.beginPath(); p.ellipse(-5, -4, 26, 16, -.3, Math.PI * 1.1, Math.PI * 1.6); p.stroke();
+    p.fillStyle = rgba(color, .45); p.beginPath(); p.arc(46, 16, 4 + random() * 4, 0, Math.PI * 2); p.fill();
+  } else if (type === 'fire') {
+    const g = p.createLinearGradient(0, 30, 0, -60);
+    g.addColorStop(0, rgba(color, 0)); g.addColorStop(.3, rgba(color, .65)); g.addColorStop(.7, '#ffe4adbd'); g.addColorStop(1, '#fff5de00');
+    p.fillStyle = g; p.beginPath(); p.moveTo(-22, 27); p.bezierCurveTo(-42, -6, 10, -24, -10 + random() * 24, -64); p.bezierCurveTo(49, -23, 26, 7, 22, 27); p.closePath(); p.fill();
+    p.fillStyle = '#fff2c8ad'; p.beginPath(); p.moveTo(-9, 20); p.quadraticCurveTo(-16, -5, 5, -27); p.quadraticCurveTo(3, -3, 13, 20); p.fill();
+    for (let i = 0; i < 3; i++) { p.fillStyle = rgba(color, .7); p.beginPath(); p.arc((random() - .5) * 65, -35 - random() * 24, 1 + random(), 0, 7); p.fill(); }
+  } else {
+    p.beginPath();
+    if (type === 'lightning') {
+      p.moveTo(-63, 0);
+      for (let i = 1; i <= 9; i++) p.lineTo(-63 + i * 14, i === 9 ? 0 : (random() - .5) * 36);
+      p.moveTo(-12, 0); p.lineTo(-1, -28); p.lineTo(10, -20); p.lineTo(18, -45);
+      p.moveTo(20, 3); p.lineTo(35, 30); p.lineTo(47, 25);
+      p.strokeStyle = color;
+    } else {
+      const g = p.createLinearGradient(-60, -30, 60, 30);
+      ['#ffb4e0', '#ffd3a0', '#b8f1da', '#a9d5ff', '#e0adff'].forEach((c, i) => g.addColorStop(i / 4, c));
+      p.strokeStyle = g; p.moveTo(-65, 0); p.bezierCurveTo(-32, -42, 35, -44, 25, 0); p.bezierCurveTo(12, 40, -24, 18, -8, 2); p.bezierCurveTo(10, -16, 33, 32, 65, 0);
+    }
+    p.globalAlpha = .15; p.lineWidth = 10; p.stroke();
+    p.globalAlpha = .4; p.lineWidth = 4; p.stroke();
+    p.globalAlpha = 1; p.lineWidth = 1.3; p.stroke();
+    if (type === 'lightning') { p.strokeStyle = '#eff6ff'; p.lineWidth = .65; p.stroke(); }
+  }
+  auraSprites.set(key, image); return image;
+}
 function render() {
   if (document.hidden && !recording) { requestAnimationFrame(render); return; }
   const frameStarted = perfEnabled ? performance.now() : 0;
@@ -167,6 +213,11 @@ function render() {
       const size = m.size * (.2 + .8 * edge) * Math.min(1, age / m.grow);
       ctx.save(); ctx.translate(mx, my); ctx.rotate(m.angle + Math.sin(now / 5000 + m.phase) * .035);
       ctx.drawImage(prismSprite, -size * 1.125, -size * .625, size * 2.25, size * 1.25); ctx.restore();
+    } else if (['cloud', 'liquid', 'fire', 'lightning', 'neon'].includes(m.type)) {
+      const breath = 1 + Math.sin(now / (m.type === 'fire' ? 400 : 2800) + m.phase) * (m.type === 'fire' ? .07 : .025);
+      const size = m.size * (.15 + .85 * edge) * Math.min(1, age / m.grow) * breath;
+      ctx.save(); ctx.translate(mx, my); ctx.rotate(m.angle);
+      ctx.drawImage(auraSprite(m.type, m.color, m.variant), -size * 2, -size * 2, size * 4, size * 4); ctx.restore();
     } else {
       const size = m.size * Math.min(1, age / 1500) * (.2 + .8 * edge);
       ctx.save(); ctx.translate(mx, my); ctx.rotate(m.phase + Math.sin(age / 4000) * .1);

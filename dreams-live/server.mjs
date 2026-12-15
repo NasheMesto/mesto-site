@@ -15,6 +15,16 @@ export const auras = [
   { name: 'Сиреневое цветение', brush: 'bloom', color: '#d8c4ff' },
   { name: 'Перламутровая призма', brush: 'prism', color: '#e1d0ff' },
   { name: 'Розовый свет преломления', brush: 'prism', color: '#ffd1e9' },
+  { name: 'Лавандовые облака', brush: 'cloud', color: '#d7c8ff' },
+  { name: 'Персиковая невесомость', brush: 'cloud', color: '#ffdac9' },
+  { name: 'Бирюзовый жидкий сон', brush: 'liquid', color: '#a6efdf' },
+  { name: 'Сиреневый лунный нектар', brush: 'liquid', color: '#c8bbff' },
+  { name: 'Персиковое пламя', brush: 'fire', color: '#ffbd9c' },
+  { name: 'Розовый огонёк', brush: 'fire', color: '#ffb6d5' },
+  { name: 'Голубая молния', brush: 'lightning', color: '#b9ddff' },
+  { name: 'Лиловый разряд', brush: 'lightning', color: '#dcc1ff' },
+  { name: 'Мятные радужные завитки', brush: 'neon', color: '#b9f7de' },
+  { name: 'Розовая неоновая радуга', brush: 'neon', color: '#ffc1e6' },
 ];
 
 export function runtimeConfig(env = process.env, dataRoot = path.join(root, 'data')) {

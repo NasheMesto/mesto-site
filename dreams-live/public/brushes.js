@@ -24,7 +24,20 @@ function unscaledStep(stroke, aura, x, y, previous, at, time) {
   const base = { stroke, at, anchorX: x, anchorY: y, color: aura.color, born: time, frost: aura.brush === 'frost' };
   const result = [{ ...base, type: 'line', x, y, px: previous[0], py: previous[1], width: .65 + wave * .4, opacity: .22 + wave * .18 }];
   const add = m => result.push({ ...base, spread: true, ...m });
-  if (aura.brush === 'dust') {
+  if (['cloud', 'liquid', 'fire', 'lightning', 'neon'].includes(aura.brush)) {
+    // Sparse cached motifs, with deterministic variation for live and replay.
+    result[0].opacity = aura.brush === 'cloud' ? .07 : .25;
+    if (aura.brush === 'liquid') result[0].width = 4 + wave * 4;
+    const chance = { cloud: .48, liquid: .38, fire: .55, lightning: .5, neon: .3 }[aura.brush];
+    if (random() < chance) {
+      const offset = (random() - .5) * (aura.brush === 'cloud' ? 25 : 12);
+      add({ type: aura.brush, x: x - Math.sin(angle) * offset, y: y + Math.cos(angle) * offset,
+        size: { cloud: 24, liquid: 10, fire: 23, lightning: 27, neon: 23 }[aura.brush] * (.55 + random() * .9),
+        angle: aura.brush === 'fire' ? (random() - .5) * .5 : angle,
+        phase: random() * Math.PI * 2, variant: Math.floor(random() * 6), opacity: aura.brush === 'cloud' ? .34 : .65,
+        grow: 250 + random() * 400 });
+    }
+  } else if (aura.brush === 'dust') {
     const count = random() < .22 + wave * .9 ? (random() < .16 ? 2 : 1) : 0;
     for (let i = 0; i < count; i++) {
       const spread = (random() - .5) * (12 + wave * 46), along = (random() - .5) * 8;

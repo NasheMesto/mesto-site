@@ -55,7 +55,7 @@ test('zoom keeps its focal point and turns equal screen brushes into smaller wor
   setView(view, 99, 0, 0, [SIZE * 2, SIZE * 2]);
   assert.equal(view.zoom, 24); assert.equal(view.x, SIZE - SIZE / 24);
   setView(view, 1); assert.equal(view.x, 0); assert.equal(view.y, 0);
-  for (const brush of ['dust', 'frost', 'bloom', 'prism']) {
+  for (const brush of ['dust', 'frost', 'bloom', 'prism', 'cloud', 'liquid', 'fire', 'lightning', 'neon']) {
     const full = beginStroke(123), fine = beginStroke(123, 1 / 3);
     const big = [], small = [];
     for (let i = 1; i <= 50; i++) {
@@ -69,6 +69,7 @@ test('zoom keeps its focal point and turns equal screen brushes into smaller wor
       assert.ok(Math.abs(big[i].anchorY / 3 - small[i].anchorY) < 1e-8);
     }
     if (brush === 'prism') assert.ok(big.some(m => m.type === 'prism'));
+    if (['cloud', 'liquid', 'fire', 'lightning', 'neon'].includes(brush)) assert.ok(big.some(m => m.type === brush));
     if (brush === 'frost') { assert.ok(big.some(m => m.frost)); assert.ok(big.every(m => m.type === 'line')); }
   }
 });
