@@ -416,8 +416,33 @@ canvas.addEventListener('wheel', e => {
   setView(view, view.zoom * Math.exp(-delta * (e.ctrlKey || e.metaKey ? .008 : .002)), x, y); updateZoom();
 }, { passive: false });
 canvas.addEventListener('auxclick', e => { if (e.button === 1 && !wall && !replay) e.preventDefault(); });
+// Browser text selection, link dragging and the click after a stroke are not tools.
+let gestureOrigin = null, gestureMoved = false, blockGestureClickUntil = 0;
+document.addEventListener('pointerdown', e => {
+  if (e.target === canvas && !wall && !replay && (e.pointerType !== 'mouse' || e.button === 0 || e.button === 1)) {
+    gestureOrigin = [e.clientX, e.clientY]; gestureMoved = false;
+    window.getSelection()?.removeAllRanges();
+  } else if (!touches.size && !mousePan) blockGestureClickUntil = 0;
+}, true);
+document.addEventListener('pointermove', e => {
+  if (gestureOrigin && Math.hypot(e.clientX - gestureOrigin[0], e.clientY - gestureOrigin[1]) > 5) gestureMoved = true;
+}, true);
+const endBrowserGesture = () => {
+  if (gestureMoved) blockGestureClickUntil = performance.now() + 500;
+  gestureOrigin = null; gestureMoved = false;
+};
+document.addEventListener('pointerup', endBrowserGesture, true);
+document.addEventListener('pointercancel', endBrowserGesture, true);
+document.addEventListener('click', e => {
+  if (e.detail && performance.now() < blockGestureClickUntil) { e.preventDefault(); e.stopImmediatePropagation(); }
+}, true);
+document.addEventListener('dragstart', e => { if (e.target.closest?.('main')) e.preventDefault(); });
+canvas.addEventListener('selectstart', e => e.preventDefault());
+canvas.addEventListener('contextmenu', e => e.preventDefault());
 canvas.onpointerdown = e => {
   if (wall || replay) return;
+  if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 1) return;
+  e.preventDefault();
   // Touch always participates in the two-finger gesture, including Hand mode.
   if (e.pointerType !== 'mouse') {
     touches.set(e.pointerId, screenPoint(e)); canvas.setPointerCapture(e.pointerId);
@@ -442,6 +467,7 @@ canvas.onpointerdown = e => {
   } else if (session && Date.now() < deadline) { drawing = true; newStroke = true; sample(e, true); }
 };
 canvas.onpointermove = e => {
+  if (touches.has(e.pointerId) || mousePan?.pointerId === e.pointerId) e.preventDefault();
   if (touches.has(e.pointerId)) touches.set(e.pointerId, screenPoint(e));
   if (mousePan?.pointerId === e.pointerId) {
     const [x, y] = screenPoint(e); setView(view, view.zoom, x, y, mousePan.anchor); return;
