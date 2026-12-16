@@ -4,9 +4,11 @@
 
 ## Запуск и разделение миров
 
-Песочница команды: https://tyvziu5wu0q1ksbdgavri9nt.167.160.177.142.sslip.io/ . Общий экран `/wall`, история `/replay`.
+Рабочая страница и ссылка для NFC: **https://dreams.nashemesto.com/**. Общий экран https://dreams.nashemesto.com/wall, таймлапс гостей https://dreams.nashemesto.com/replay. Опубликовано 16.12.2026: мир event, тестовый режим отключён, отдельный постоянный том.
 
-Локально `Start-Dreams-Test.cmd` запускает `DREAMS_WORLD=sandbox`, а `Start-Dreams.cmd` — `DREAMS_WORLD=event`. В обоих мирах рисование без таймера и кулдауна. Для каждого мира свой журнал: `data/sandbox/events.jsonl` и `data/event/events.jsonl`. Тестовые рисунки и видео не объединяются с ивентом. Для ивента нужно отдельное серверное приложение и том; оно пока не опубликовано. Подробности — DEPLOY-RU.md.
+Песочница команды: https://tyvziu5wu0q1ksbdgavri9nt.167.160.177.142.sslip.io/ . Её рисунки, журнал и запись отделены от рабочего ивента.
+
+Локально `Start-Dreams-Test.cmd` запускает `DREAMS_WORLD=sandbox`, а `Start-Dreams.cmd` — `DREAMS_WORLD=event`. В обоих мирах рисование без таймера и кулдауна. Для каждого мира свой журнал: `data/sandbox/events.jsonl` и `data/event/events.jsonl`. Тестовые рисунки и видео не объединяются с ивентом. Для ивента опубликовано отдельное серверное приложение Dreams Event с собственным томом. Подробности — DEPLOY-RU.md.
 
 Запуск `npm start`, проверки `npm test` (20 тестов). Порт по умолчанию 4317. Два сервера одновременно требуют разных `PORT`. Для телефона в одной Wi-Fi сети задать `HOST=0.0.0.0` и открыть адрес компьютера; может потребоваться Windows Firewall. Запись с выбором папки работает на localhost или HTTPS.
 
