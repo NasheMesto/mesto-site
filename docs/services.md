@@ -5,6 +5,7 @@
 ## Хостинг и домен
 - GitHub Pages из ветки `main`, корень. Домен `nashemesto.com` в Cloudflare (регистратор и DNS), основные записи DNS-only.
 - `manager.nashemesto.com` — кабинет команды и продажа билетов (см. `tools/TICKETS.md`).
+- `dreams.nashemesto.com` — живая рисовалка Dreams, отдельный сервис на Coolify, код в ветке `codex/dreams-live-canvas` (см. `dreams-live.md`).
 
 ## Аналитика
 - Посещения считает Cloudflare Web Analytics (с 3 декабря 2026, PR #3): скрипт `beacon.min.js` перед `</body>` на каждой странице. Новую страницу без него статистика не увидит. Смотреть: Cloudflare → Web Analytics → nashemesto.com.
