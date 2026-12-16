@@ -4,6 +4,8 @@ import { mkdirSync, readFileSync, appendFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chooseArea } from './areas.mjs';
+import { InkField, INK_LIFETIME } from './field.mjs';
+import { describeAura } from './public/brushes.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 export const auras = [
@@ -25,7 +27,7 @@ export const auras = [
   { name: 'Лиловый разряд', brush: 'lightning', color: '#dcc1ff' },
   { name: 'Мятные радужные завитки', brush: 'neon', color: '#b9f7de' },
   { name: 'Розовая неоновая радуга', brush: 'neon', color: '#ffc1e6' },
-];
+].map(describeAura);
 const brushNames = { dust: 'Космическая пыльца', frost: 'Морозная свежесть', bloom: 'Цветение', prism: 'Призма', cloud: 'Облака', liquid: 'Пузыри', fire: 'Огонь', lightning: 'Молния', neon: 'Радужные завитки' };
 const palette = [
   ['лаванда', '#d9b5ff'], ['мята', '#b5eee5'], ['персик', '#ffc6b5'], ['небо', '#b9daff'],
@@ -36,7 +38,7 @@ export function changeAura(previous, kind) {
   const colors = palette.filter(([, color]) => color !== previous.color);
   const brush = kind === 'brush' ? brushes[randomInt(brushes.length)] : previous.brush;
   const [shade, color] = kind === 'color' ? colors[randomInt(colors.length)] : palette.find(([, c]) => c === previous.color) || ['свет', previous.color];
-  return { brush, color, name: `${brushNames[brush]} · ${shade}` };
+  return describeAura({ brush, color, name: `${brushNames[brush]} · ${shade}` });
 }
 
 export function runtimeConfig(env = process.env, dataRoot = path.join(root, 'data')) {
@@ -58,6 +60,15 @@ export function createDreams({ testMode = false, world = testMode ? 'sandbox' : 
     events = lines.flatMap(line => { try { return [JSON.parse(line)]; } catch { return []; } });
   }
   let nextId = events.at(-1)?.id || 0;
+  const timed = events.findLast(e => Number.isFinite(e.decayTime));
+  const field = new InkField({ time: timed?.time ?? Date.now(), clock: timed?.decayTime ?? Date.now(), rate: timed?.decayRate ?? 1 });
+  const pastAuras = new Map();
+  for (const e of events) {
+    if (e.type === 'join') pastAuras.set(e.session, e.aura);
+    if (e.type === 'points' && (e.decayTime ?? e.time) + INK_LIFETIME > field.clock) field.paint(e.session, e.points, pastAuras.get(e.session)?.brush, e.decayTime ?? e.time);
+  }
+  field.advance(Date.now());
+  let publishedRate = timed?.decayRate ?? 1, lastFieldBroadcast = 0;
   const clients = new Set(), sessions = new Map(), visitors = new Map();
   const visitorCookie = req => req.headers.cookie?.match(/(?:^|; )dreams=([a-f0-9-]{36})(?:;|$)/)?.[1];
   const cookieFor = (req, res) => {
@@ -67,7 +78,7 @@ export function createDreams({ testMode = false, world = testMode ? 'sandbox' : 
   };
   const isActive = s => s && (s.until === null || s.until > Date.now());
   const recentActive = s => isActive(s) && s.lastAt > Date.now() - 120000;
-  const freeArea = () => chooseArea(events, [...sessions.values()].filter(recentActive).map(s => s.area));
+  const freeArea = () => chooseArea(events.filter(e => e.type !== 'points' || field.clock - (e.decayTime ?? e.time) < INK_LIFETIME), [...sessions.values()].filter(recentActive).map(s => s.area));
   function publish(data) {
     const event = { ...data, id: ++nextId, time: Date.now() };
     appendFileSync(journal, JSON.stringify(event) + '\n');
@@ -103,7 +114,7 @@ export function createDreams({ testMode = false, world = testMode ? 'sandbox' : 
         const area = changing ? previous.area : freeArea();
         const token = randomUUID(), aura = changing ? changeAura(previous.aura, body.kind) : auras[randomInt(auras.length)];
         const startedAt = Date.now();
-        if (previous) previous.until = startedAt;
+        if (previous) { previous.until = startedAt; field.tips.delete(previous.token); }
         const session = { token, until: duration ? startedAt + duration : null, startedAt, aura, area, world, testMode, unlimited: !duration, cooldown: testMode ? 0 : cooldown, seed: randomInt(2147483647), seq: 0, lastAt: startedAt, budgetAt: startedAt, budget: 320, count: 0, stroke: 0 };
         sessions.set(token, session); visitors.set(visitor, session);
         publish({ type: 'join', session: token, aura, seed: session.seed, until: session.until });
@@ -115,7 +126,7 @@ export function createDreams({ testMode = false, world = testMode ? 'sandbox' : 
         if (!Number.isSafeInteger(body.seq) || body.seq < 1) return json(400, { error: 'sequence' });
         if (body.seq <= session.seq) return json(200, { duplicate: true });
         if (body.seq !== session.seq + 1) return json(409, { error: 'sequence', expected: session.seq + 1 });
-        if (!Array.isArray(body.points) || !body.points.length || body.points.length > 48 || !body.points.every(p => Array.isArray(p) && (p.length === 3 || p.length === 4) && p.every(Number.isFinite) && p[0] >= 0 && p[0] <= 1 && p[1] >= 0 && p[1] <= 1 && (p[2] === 0 || p[2] === 1) && (p.length === 3 || (p[3] >= 1 / 24 && p[3] <= 1)))) return json(400, { error: 'points' });
+        if (!Array.isArray(body.points) || !body.points.length || body.points.length > 48 || !body.points.every(p => Array.isArray(p) && (p.length === 3 || p.length === 4) && p.every(Number.isFinite) && p[0] >= 0 && p[0] <= 1 && p[1] >= 0 && p[1] <= 1 && [0, 1, 2].includes(p[2]) && (p.length === 3 || (p[3] >= 1 / 24 && p[3] <= 1)))) return json(400, { error: 'points' });
         if (duration && session.count + body.points.length > Math.ceil(duration / 1000) * 80 + 64) return json(429, { error: 'limit' });
         if (!duration) {
           session.budget = Math.min(320, session.budget + (Date.now() - session.budgetAt) * .08); session.budgetAt = Date.now();
@@ -124,7 +135,8 @@ export function createDreams({ testMode = false, world = testMode ? 'sandbox' : 
         }
         session.lastAt = Date.now();
         session.count += body.points.length; session.seq = body.seq;
-        publish({ type: 'points', session: body.token, seq: body.seq, points: body.points });
+        field.advance(Date.now()); field.paint(body.token, body.points, session.aura.brush);
+        publish({ type: 'points', session: body.token, seq: body.seq, points: body.points, decayTime: field.clock, decayRate: field.rate });
         return json(200, { ok: true });
       }
       return json(404, { error: 'not_found' });
@@ -133,7 +145,7 @@ export function createDreams({ testMode = false, world = testMode ? 'sandbox' : 
     if (['/api/landing', '/api/config', '/api/bootstrap'].includes(url.pathname)) {
       const visitor = url.pathname === '/api/config' ? visitorCookie(req) : cookieFor(req, res);
       const active = visitors.get(visitor), serverTime = Date.now();
-      return json(200, { world, testMode, cooldown: duration && !testMode ? cooldown : 0, duration, unlimited: !duration,
+      return json(200, { world, testMode, cooldown: duration && !testMode ? cooldown : 0, duration, unlimited: !duration, decay: field.advance(serverTime),
         ...(url.pathname === '/api/bootstrap' ? { serverTime, session: isActive(active) ? active : null, retryAt: duration && !testMode && active ? active.until + cooldown : 0 } : {}) });
     }
     if (url.pathname === '/api/attempt') {
@@ -145,7 +157,7 @@ export function createDreams({ testMode = false, world = testMode ? 'sandbox' : 
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
       res.flushHeaders();
       // Announce readiness before history; retired ink is only needed by replay.
-      res.write(`event: ready\ndata: ${JSON.stringify({ time: Date.now() })}\n\n`);
+      res.write(`event: ready\ndata: ${JSON.stringify({ time: Date.now(), decay: field.advance(Date.now()) })}\n\n`);
       const after = Number(req.headers['last-event-id'] || url.searchParams.get('after') || 0);
       for (const event of liveEvents(events)) if (event.id > after) res.write(`id: ${event.id}\ndata: ${JSON.stringify(event)}\n\n`);
       clients.add(res);
@@ -153,8 +165,8 @@ export function createDreams({ testMode = false, world = testMode ? 'sandbox' : 
       return;
     }
     if (url.pathname === '/api/history') return json(200, { events, auras });
-    if (url.pathname === '/api/health') return json(200, { ok: true, world, viewers: clients.size, events: events.length });
-    const files = { '/': 'index.html', '/wall': 'index.html', '/replay': 'index.html', '/app.js': 'app.js', '/brushes.js': 'brushes.js', '/view.js': 'view.js', '/delivery.js': 'delivery.js', '/style.css': 'style.css' };
+    if (url.pathname === '/api/health') return json(200, { ok: true, world, viewers: clients.size, events: events.length, coverage: field.coverage, fadeRate: field.rate });
+    const files = { '/': 'index.html', '/wall': 'index.html', '/replay': 'index.html', '/app.js': 'app.js', '/brushes.js': 'brushes.js', '/view.js': 'view.js', '/delivery.js': 'delivery.js', '/smoothing.js': 'smoothing.js', '/style.css': 'style.css' };
     const file = files[url.pathname];
     if (!file) return json(404, { error: 'not_found' });
     res.writeHead(200, { 'Content-Type': file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
@@ -166,7 +178,18 @@ export function createDreams({ testMode = false, world = testMode ? 'sandbox' : 
     for (const [key, value] of visitors) if (value.until === null ? Date.now() - value.lastAt > 86400000 : Date.now() > value.until + cooldown + 60000) visitors.delete(key);
   }, 10000);
   heartbeat.unref();
-  server.on('close', () => clearInterval(heartbeat));
+  const decayTimer = setInterval(() => {
+    const state = field.advance(Date.now());
+    if (state.rate !== publishedRate) {
+      publish({ type: 'decay', decayTime: state.clock, decayRate: state.rate, coverage: state.coverage }); publishedRate = state.rate;
+    }
+    if (state.time - lastFieldBroadcast >= 5000) {
+      lastFieldBroadcast = state.time;
+      for (const res of clients) res.write(`event: atmosphere\ndata: ${JSON.stringify(state)}\n\n`);
+    }
+  }, 1000);
+  decayTimer.unref();
+  server.on('close', () => { clearInterval(heartbeat); clearInterval(decayTimer); });
   return server;
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

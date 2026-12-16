@@ -1,13 +1,84 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createDreams, runtimeConfig, liveEvents } from './server.mjs';
-import { beginStroke, brushStep, taper } from './public/brushes.js';
+import { beginStroke, brushStep, taper, describeAura, prismHues } from './public/brushes.js';
+import { createStrokeSmoother } from './public/smoothing.js';
+import { InkField, INK_LIFETIME } from './field.mjs';
 import { createView, setView, worldPoint, SIZE } from './public/view.js';
 import { chooseArea, AREA_ZOOM } from './areas.mjs';
 import { createDelivery } from './public/delivery.js';
+
+test('prism labels describe the two rendered hues, including the former green peach', () => {
+  assert.equal(describeAura({ brush: 'prism', color: '#e1d0ff' }).name, 'Призма · розовый + жёлтый');
+  assert.equal(describeAura({ brush: 'prism', color: '#ffc6b5' }).name, 'Призма · лаймовый + бирюзовый');
+  assert.equal(describeAura({ brush: 'prism', color: '#b5eee5' }).name, 'Призма · синий + розовый');
+  for (const color of ['#e1d0ff', '#ffc6b5', '#b5eee5']) {
+    const [a, b] = prismHues(color); assert.ok(Math.abs((b - a + 360) % 360 - 90) < 1e-8);
+  }
+  assert.equal(describeAura({ brush: 'frost', color: '#b5eee5', name: 'Мятная морозная свежесть' }).name, 'Мятная морозная свежесть');
+});
+
+test('lightweight smoothing reduces alternating jitter, preserves endpoints and stays bounded', () => {
+  const smoother = createStrokeSmoother(); smoother.start(0, 0);
+  const output = [];
+  for (let i = 1; i <= 30; i++) {
+    const points = smoother.push(i * 10, i % 2 ? 3 : -3);
+    assert.ok(points.length <= 12); output.push(...points);
+  }
+  assert.ok(Math.max(...output.map(p => Math.abs(p[1]))) < 2.5, 'input jitter is 3px in each direction');
+  const tail = smoother.finish(); assert.deepEqual(tail.at(-1), [300, -3]);
+  smoother.start(800, 400);
+  assert.ok(smoother.push(820, 410).every(p => p[0] >= 800), 'a separate stroke never joins the previous one');
+  const full = createStrokeSmoother(), zoomed = createStrokeSmoother(); full.start(0, 0); zoomed.start(0, 0);
+  for (const [x, y] of [[30, 10], [70, 35], [110, 5]]) {
+    const a = full.push(x, y, 1), b = zoomed.push(x / 6, y / 6, 1 / 6);
+    assert.equal(a.length, b.length);
+    a.forEach((p, i) => p.forEach((value, k) => assert.ok(Math.abs(value / 6 - b[i][k]) < 1e-8)));
+  }
+});
+
+test('coverage is spatial, and more than half the field ages old ink 50 percent faster', () => {
+  const sparse = new InkField({ time: 0, clock: 0 });
+  for (let i = 0; i < 100; i++) sparse.paint(`same-${i}`, [[.4, .4, 1], [.45, .4, 2]], 'neon', 0);
+  assert.equal(sparse.advance(1000).rate, 1); assert.ok(sparse.coverage < .05, 'overlapping marks are not counted as new screen area');
+  const full = new InkField({ time: 0, clock: 0 });
+  for (let row = 0; row <= 40; row++) full.paint(`row-${row}`, [[0, row / 40, 1], [1, row / 40, 2]], 'cloud', 0);
+  assert.ok(full.advance(1000).coverage > .5); assert.equal(full.rate, 1.5);
+  full.advance(1100); full.paint('fresh', [[.5, .5, 1], [.51, .5, 2]], 'neon');
+  const oldClock = full.clock; full.advance(2100); assert.equal(full.clock - oldClock, 1500);
+  full.advance(401000);
+  assert.ok(full.clock > INK_LIFETIME); assert.equal(full.rate, 1); assert.ok(full.coverage < .05);
+  assert.ok([...full.cells].some(expiry => expiry > full.clock), 'newer ink survives when older ink disappears');
+});
+
+test('crowded decay clock is shared through SSE and survives a server restart', async () => {
+  const dataDir = mkdtempSync(path.join(tmpdir(), 'dreams-decay-')), now = Date.now(), events = [];
+  let id = 0, server;
+  events.push({ type: 'join', id: ++id, time: now - 10000, session: 'background', aura: { brush: 'cloud', color: '#d9b5ff', name: 'Облака' }, seed: 1, until: null });
+  for (let row = 0; row <= 40; row++) events.push({ type: 'points', id: ++id, time: now - 9000, session: 'background', seq: row + 1, points: [[0, row / 40, 1], [1, row / 40, 2]] });
+  writeFileSync(path.join(dataDir, 'events.jsonl'), events.map(e => JSON.stringify(e)).join('\n') + '\n');
+  const start = async () => { server = createDreams({ dataDir }); await new Promise(resolve => server.listen(0, '127.0.0.1', resolve)); return `http://127.0.0.1:${server.address().port}`; };
+  const stop = async () => { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); };
+  try {
+    let base = await start();
+    const config = await (await fetch(base + '/api/config')).json(); assert.equal(config.decay.rate, 1.5); assert.ok(config.decay.coverage > .5);
+    const abort = new AbortController(), stream = await fetch(base + '/api/events', { signal: abort.signal });
+    const chunk = new TextDecoder().decode((await stream.body.getReader().read()).value);
+    const ready = JSON.parse(chunk.match(/event: ready\ndata: ([^\n]+)/)[1]); abort.abort();
+    assert.equal(ready.decay.rate, 1.5);
+    const headers = { 'Content-Type': 'application/json' };
+    const joined = await (await fetch(base + '/api/join', { method: 'POST', headers, body: '{}' })).json();
+    assert.equal((await fetch(base + '/api/points', { method: 'POST', headers, body: JSON.stringify({ token: joined.token, seq: 1, points: [[.2, .3, 1], [.3, .4, 2]] }) })).status, 200);
+    const before = await (await fetch(base + '/api/history')).json(), last = before.events.at(-1);
+    assert.equal(last.decayRate, 1.5); assert.ok(Number.isFinite(last.decayTime)); assert.equal(last.points.at(-1)[2], 2);
+    await stop(); base = await start();
+    const restored = await (await fetch(base + '/api/config')).json();
+    assert.equal(restored.decay.rate, 1.5); assert.ok(restored.decay.clock >= last.decayTime); assert.ok(restored.decay.coverage > .5);
+  } finally { if (server?.listening) await stop(); rmSync(dataDir, { recursive: true, force: true }); }
+});
 
 test('changing a brush drains all previous points before replacing the aura', async () => {
   const packets = [];

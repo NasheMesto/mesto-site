@@ -1,6 +1,7 @@
-import { beginStroke, brushStep, taper, rng, colorHue } from './brushes.js';
+import { beginStroke, brushStep, taper, rng, prismHues, describeAura } from './brushes.js';
 import { createView, setView, worldPoint, MAX_ZOOM } from './view.js';
 import { createDelivery } from './delivery.js';
+import { createStrokeSmoother } from './smoothing.js';
 const $ = id => document.getElementById(id);
 const canvas = $('canvas'), ctx = canvas.getContext('2d', { alpha: false });
 const wall = location.pathname === '/wall', replay = location.pathname === '/replay';
@@ -9,6 +10,13 @@ document.body.classList.toggle('replay', replay);
 $('draw-own').hidden = !wall;
 $('intro').hidden = wall || replay; $('wall-controls').hidden = !wall; $('replay-controls').hidden = !replay;
 const W = 1080, people = new Map(), marks = [];
+const INK_LIFETIME = 600000;
+let decay = { time: 0, clock: 0, rate: 1, coverage: 0 };
+function applyDecay(state, force = false) {
+  if (state && Number.isFinite(state.time) && Number.isFinite(state.clock) && (force || state.time >= decay.time)) decay = { ...state, rate: state.rate || 1 };
+}
+const decayAt = time => decay.time ? decay.clock + Math.max(0, time - decay.time) * decay.rate : time;
+const fadeAge = (m, time) => Math.max(0, decayAt(time) - (m.fadeBorn ?? m.born));
 const perfEnabled = new URLSearchParams(location.search).has('perf');
 let perfReport = null, perfFrames = 0, perfDrawMs = 0, perfLast = performance.now();
 if (perfEnabled) { perfReport = document.createElement('output'); perfReport.id = 'perf-report'; perfReport.className = 'perf-hud'; document.body.append(perfReport); }
@@ -36,6 +44,7 @@ $('start').disabled = true;
 const configReady = bootstrap().then(config => {
   if (!['sandbox', 'event'].includes(config.world)) throw new Error('world');
   world = config.world; testMode = config.testMode; eventCooldown = config.cooldown;
+  if (!replay) applyDecay(config.decay);
   document.body.dataset.world = world; $('record').textContent = recordLabel(); $('record').disabled = false;
   timeOffset = config.serverTime - Date.now();
   $('connection').textContent = connectionLabel();
@@ -51,7 +60,7 @@ const configReady = bootstrap().then(config => {
 $('zoom-controls').hidden = wall || replay;
 if (window.matchMedia('(pointer: fine)').matches) $('discover-gesture').textContent = 'Отдали холст колёсиком.';
 let session = null, deadline = 0, connected = false, clock = Date.now(), timeOffset = 0, replayClock = null;
-let drawing = false, newStroke = true, lastSample = 0, retryAt = 0;
+let drawing = false, newStroke = true, lastSample = 0, lastDrawPoint = null, retryAt = 0;
 let savingRetry = false;
 const delivery = createDelivery({
   send: packet => fetch('/api/points', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(packet), signal: AbortSignal.timeout(10000) }),
@@ -64,29 +73,37 @@ const rgb = hex => { if (!colorCache.has(hex)) colorCache.set(hex, [1, 3, 5].map
 const rgba = (color, alpha) => `rgba(${rgb(color).join(',')},${alpha})`;
 let lastPrune = 0;
 function mark(m) { marks.push(m); if (marks.length > 100000) marks.splice(0, 1000); }
-function pointsFor(p, points, t) {
-  for (const [nx, ny, down, scale = 1] of points) {
-    const x = nx * W, y = ny * W;
-    if (down || !p.stroke || p.stroke.scale !== scale) {
-      p.last = [x, y]; p.previousMark = [x, y];
-      p.stroke = beginStroke(p.seed + (p.strokeCount = (p.strokeCount || 0) + 1) * 104729, scale);
-    }
+function pointsFor(p, points, t, paintClock = decayAt(t)) {
+  const append = (x, y) => {
     const last = p.last, distance = Math.hypot(x - last[0], y - last[1]), start = p.stroke.length;
     p.stroke.length += distance;
     // Fixed distance sampling avoids density changes caused by input event frequency.
     while (distance > 0 && p.stroke.next <= p.stroke.length) {
       const f = (p.stroke.next - start) / distance, xx = last[0] + (x - last[0]) * f, yy = last[1] + (y - last[1]) * f;
-      for (const m of brushStep(p.stroke, p.aura, xx, yy, p.previousMark, p.stroke.next, t)) mark(m);
-      p.previousMark = [xx, yy]; p.stroke.next += 8 * scale;
+      for (const m of brushStep(p.stroke, p.aura, xx, yy, p.previousMark, p.stroke.next, t)) { m.fadeBorn = paintClock + m.born - t; mark(m); }
+      p.previousMark = [xx, yy]; p.stroke.next += 8 * p.stroke.scale;
     }
-    p.last = [x, y]; p.tip = [x, y]; p.tipAt = t;
+    p.last = [x, y];
+  };
+  for (const [nx, ny, down, scale = 1] of points) {
+    const x = nx * W, y = ny * W;
+    if (down === 1 || !p.smoother || p.stroke.scale !== scale) {
+      if (p.smoother) for (const point of p.smoother.finish(p.stroke.scale)) append(...point);
+      p.last = p.previousMark = [x, y];
+      p.stroke = beginStroke(p.seed + (p.strokeCount = (p.strokeCount || 0) + 1) * 104729, scale);
+      p.smoother = createStrokeSmoother(); p.smoother.start(x, y);
+    } else for (const point of p.smoother.push(x, y, scale)) append(...point);
+    if (down === 2) { for (const point of p.smoother.finish(scale)) append(...point); p.smoother = null; }
+    p.tip = [x, y]; p.tipAt = t;
   }
 }
 function accept(e) {
-  if (e.type === 'join' && !people.has(e.session)) people.set(e.session, { ...e, steps: 0, last: null });
+  if (e.type === 'decay') applyDecay({ time: e.time, clock: e.decayTime, rate: e.decayRate, coverage: e.coverage });
+  if (e.type === 'join' && !people.has(e.session)) people.set(e.session, { ...e, aura: describeAura(e.aura), steps: 0, last: null });
   if (e.type === 'points') {
+    if (Number.isFinite(e.decayTime)) applyDecay({ time: e.time, clock: e.decayTime, rate: e.decayRate, coverage: decay.coverage });
     const p = people.get(e.session);
-    if (p && e.session !== session?.token) pointsFor(p, e.points, e.time);
+    if (p && e.session !== session?.token) pointsFor(p, e.points, e.time, e.decayTime ?? e.time);
   }
 }
 const mist = ctx.createRadialGradient(620, 490, 30, 540, 540, 820);
@@ -112,12 +129,13 @@ function frostOverlay(now) {
   for (const m of marks) {
     if (!m.frost || m.type !== 'line' || !visibleMark(m)) continue;
     const age = now - m.born;
-    if (age <= 0 || age > 600000) continue;
+    const faded = fadeAge(m, now);
+    if (age <= 0 || faded >= INK_LIFETIME) continue;
     const edge = taper(m.stroke, m.at), grow = Math.min(1, age / (m.grow || 1)), spread = m.spread ? edge : 1;
     const px = m.anchorX + (m.px - m.anchorX) * spread, py = m.anchorY + (m.py - m.anchorY) * spread;
     const x = m.anchorX + (m.x - m.anchorX) * spread, y = m.anchorY + (m.y - m.anchorY) * spread;
     const scale = m.scale || 1;
-    maskCtx.globalAlpha = .48 * m.opacity * (1 - age / 600000) * (.2 + .8 * edge);
+    maskCtx.globalAlpha = .48 * m.opacity * (1 - faded / INK_LIFETIME) * (.2 + .8 * edge);
     maskCtx.lineWidth = (m.width + 2.2 * scale) * (.3 + .7 * edge);
     maskCtx.beginPath(); maskCtx.moveTo(px, py); maskCtx.lineTo(px + (x - px) * grow, py + (y - py) * grow); maskCtx.stroke(); count++;
   }
@@ -152,7 +170,7 @@ function coloredPrism(color) {
   const image = document.createElement('canvas'); image.width = 144; image.height = 80;
   const p = image.getContext('2d'); p.translate(72, 40);
   // Both edge hues move together; the central facets always stay white.
-  const hue = colorHue(color) + 60, edge = (offset, light = 68) => `hsl(${hue + offset} 92% ${light}%)`;
+  const hue = prismHues(color)[0], edge = (offset, light = 68) => `hsl(${hue + offset} 92% ${light}%)`;
   const spectrum = p.createLinearGradient(-64, 0, 64, 0);
   for (const [stop, tint] of [[0, edge(0)], [.2, edge(0, 85)], [.4, '#fff'], [.6, '#fff'], [.8, edge(90, 85)], [1, edge(90)]]) spectrum.addColorStop(stop, tint);
   p.beginPath(); p.moveTo(-64, 0); p.lineTo(-9.6, -11.52); p.lineTo(64, 0); p.lineTo(9.6, 11.52); p.closePath();
@@ -228,7 +246,7 @@ function render() {
   if (now < lastPrune || now - lastPrune > 2000) {
     // Completed replay can be restarted from its journal; live history stays on disk.
     let kept = 0;
-    for (const m of marks) if (m.born > now - 600000) marks[kept++] = m;
+    for (const m of marks) if (fadeAge(m, now) < INK_LIFETIME) marks[kept++] = m;
     marks.length = kept; lastPrune = now;
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.fillStyle = '#0c0e18'; ctx.fillRect(0, 0, W, W);
@@ -240,7 +258,7 @@ function render() {
     if (m.opacity === 0 || !visibleMark(m)) continue;
     const age = now - m.born;
     if (age < 0) continue;
-    const fade = Math.max(0, 1 - age / 600000);
+    const fade = Math.max(0, 1 - fadeAge(m, now) / INK_LIFETIME);
     if (fade <= 0) continue;
     const edge = taper(m.stroke, m.at);
     ctx.globalCompositeOperation = m.neon || ['cloud', 'fire', 'liquid'].includes(m.type) ? 'source-over' : 'lighter';
@@ -317,7 +335,7 @@ function render() {
     ctx.font = '14px system-ui'; const width = ctx.measureText(p.aura.name).width + 24;
     const lx = Math.max(8, Math.min(W - width - 8, x + 18)), ly = Math.max(28, y - 16);
     ctx.fillStyle = '#1a1829e8'; ctx.beginPath(); ctx.roundRect(lx, ly - 22, width, 32, 14); ctx.fill(); ctx.strokeStyle = rgba(p.aura.color, .35); ctx.stroke();
-    ctx.fillStyle = p.aura.color; ctx.textAlign = 'left'; ctx.fillText(p.aura.name, lx + 12, ly);
+    ctx.fillStyle = p.aura.brush === 'prism' ? '#f4efff' : p.aura.color; ctx.textAlign = 'left'; ctx.fillText(p.aura.name, lx + 12, ly);
   }
   ctx.restore();
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -334,7 +352,7 @@ function render() {
   if (perfEnabled) {
     const stamp = performance.now(); perfFrames++; perfDrawMs += stamp - frameStarted;
     if (stamp - perfLast >= 1000) {
-      perfReport.textContent = `FPS ${(perfFrames * 1000 / (stamp - perfLast)).toFixed(1)} · draw ${(perfDrawMs / perfFrames).toFixed(1)} ms · marks ${marks.length}`;
+      perfReport.textContent = `FPS ${(perfFrames * 1000 / (stamp - perfLast)).toFixed(1)} · draw ${(perfDrawMs / perfFrames).toFixed(1)} ms · marks ${marks.length} · ink ${Math.round((decay.coverage || 0) * 100)}% · fade ${decay.rate}×`;
       perfLast = stamp; perfFrames = 0; perfDrawMs = 0;
     }
   }
@@ -345,6 +363,7 @@ function focusArea(area) {
   setView(view, area.zoom, 0, 0, [area.x * W, area.y * W]); updateZoom();
 }
 function activate(data, serverTime, keepView = false) {
+  data = { ...data, aura: describeAura(data.aura) };
   const wasHand = handMode;
   session = data; deadline = data.until === null ? Infinity : Date.now() + data.until - serverTime; delivery.reset(data.token, data.seq || 0); newStroke = true; closedAttempt = false;
   if (!keepView) hintShown = false;
@@ -355,7 +374,7 @@ function activate(data, serverTime, keepView = false) {
   $('rest-panel').hidden = true; $('tool-draw').disabled = false; setHandMode(keepView ? wasHand : false);
   if (!people.has(data.token)) people.set(data.token, { ...data, steps: 0, last: null });
   $('intro').hidden = true; $('discover').hidden = true; $('message').textContent = '';
-  $('aura').textContent = data.aura.name; $('aura').style.color = data.aura.color;
+  $('aura').textContent = data.aura.name; $('aura').style.color = data.aura.brush === 'prism' ? '#f4efff' : data.aura.color;
   $('hint').textContent = 'РИСУЙ СВОЕЙ АУРОЙ · ЭТО ТВОЙ УГОЛОК СНА';
   $('navigation-help').textContent = drawingHelp();
 }
@@ -400,9 +419,11 @@ if (!replay) {
     if (!draining) { draining = true; setTimeout(drain, 0); }
   };
   stream.addEventListener('ready', async e => {
+    applyDecay(JSON.parse(e.data).decay);
     connected = true;
     await configReady; $('connection').textContent = connectionLabel();
   });
+  stream.addEventListener('atmosphere', e => applyDecay(JSON.parse(e.data)));
   stream.onerror = () => { connected = false; $('connection').textContent = 'Обновляем связь с общим холстом…'; };
 }
 async function startAttempt() {
@@ -438,19 +459,30 @@ $('start').onclick = startAttempt;
 $('rest-start').onclick = startAttempt;
 $('next-aura').onclick = () => changeTool('brush');
 $('next-color').onclick = () => changeTool('color');
-function sample(e, first = false) {
+function sample(e, first = false, force = false) {
   if (!session || startBusy || Date.now() >= deadline) return;
-  if (!first && performance.now() - lastSample < 25) return;
-  lastSample = performance.now();
+  const stamp = e.timeStamp || performance.now();
+  if (!first && !force && stamp - lastSample < 25) return;
+  lastSample = stamp;
   const [sx, sy] = screenPoint(e), [wx, wy] = worldPoint(view, sx, sy);
   const p = [Math.max(0, Math.min(1, wx / W)), Math.max(0, Math.min(1, wy / W)), newStroke ? 1 : 0, 1 / view.zoom];
-  newStroke = false; delivery.enqueue(p); const person = people.get(session.token); if (person) pointsFor(person, [p], Date.now() + timeOffset);
+  newStroke = false; lastDrawPoint = p; delivery.enqueue(p); const person = people.get(session.token); if (person) pointsFor(person, [p], Date.now() + timeOffset);
+}
+function endInputStroke(e) {
+  if (!drawing) return;
+  if (e?.type === 'pointerup') sample(e, false, true);
+  if (lastDrawPoint && session && !startBusy) {
+    const point = [...lastDrawPoint]; point[2] = 2; delivery.enqueue(point);
+    const person = people.get(session.token); if (person) pointsFor(person, [point], Date.now() + timeOffset);
+  }
+  drawing = false; newStroke = true; lastDrawPoint = null;
 }
 function screenPoint(e) {
   const rect = canvas.getBoundingClientRect();
   return [(e.clientX - rect.left) / rect.width * W, (e.clientY - rect.top) / rect.height * W];
 }
 function updateZoom() {
+  endInputStroke();
   if (hintShown) $('discover').hidden = true;
   $('zoom-level').textContent = `${Number(view.zoom.toFixed(1))}×`;
   $('zoom-out').disabled = view.zoom <= 1; $('zoom-in').disabled = view.zoom >= MAX_ZOOM;
@@ -461,6 +493,7 @@ function updateCursor() {
   canvas.style.cursor = mousePan || (pinch && touches.size >= 2) ? 'grabbing' : handMode || spaceHeld ? 'grab' : 'crosshair';
 }
 function setHandMode(value) {
+  endInputStroke();
   handMode = value; drawing = false; newStroke = true;
   $('tool-draw').setAttribute('aria-pressed', String(!value)); $('tool-pan').setAttribute('aria-pressed', String(value)); updateCursor();
 }
@@ -478,7 +511,7 @@ window.addEventListener('keydown', e => {
   e.preventDefault(); spaceHeld = true; updateCursor();
 });
 window.addEventListener('keyup', e => { if (e.code === 'Space') { spaceHeld = false; updateCursor(); } });
-window.addEventListener('blur', () => { spaceHeld = false; mousePan = null; pinch = null; touches.clear(); drawing = false; newStroke = true; updateCursor(); });
+window.addEventListener('blur', () => { endInputStroke(); spaceHeld = false; mousePan = null; pinch = null; touches.clear(); drawing = false; newStroke = true; updateCursor(); });
 $('zoom-in').onclick = () => changeZoom(1.5);
 $('zoom-out').onclick = () => changeZoom(1 / 1.5);
 $('zoom-reset').onclick = () => { setView(view, 1); updateZoom(); };
@@ -521,6 +554,7 @@ canvas.onpointerdown = e => {
   if (e.pointerType !== 'mouse') {
     touches.set(e.pointerId, screenPoint(e)); canvas.setPointerCapture(e.pointerId);
     if (touches.size >= 2) {
+      endInputStroke();
       mousePan = null; drawing = false; newStroke = true;
       const [a, b] = [...touches.values()], mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
       pinch = { zoom: view.zoom, distance: Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1])), anchor: worldPoint(view, ...mid) }; updateCursor(); return;
@@ -535,6 +569,7 @@ canvas.onpointerdown = e => {
   if (wall || replay || (e.pointerType === 'mouse' && e.button !== 0)) return;
   touches.set(e.pointerId, screenPoint(e)); canvas.setPointerCapture(e.pointerId);
   if (touches.size >= 2) {
+    endInputStroke();
     drawing = false; newStroke = true;
     const [a, b] = [...touches.values()], mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
     pinch = { zoom: view.zoom, distance: Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1])), anchor: worldPoint(view, ...mid) };
@@ -551,9 +586,13 @@ canvas.onpointermove = e => {
   if (pinch && touches.size >= 2) {
     const [a, b] = [...touches.values()], mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
     setView(view, pinch.zoom * Math.hypot(a[0] - b[0], a[1] - b[1]) / pinch.distance, ...mid, pinch.anchor); updateZoom();
-  } else if (drawing) sample(e);
+  } else if (drawing) {
+    const samples = e.getCoalescedEvents?.();
+    for (const point of samples?.length ? samples : [e]) sample(point);
+  }
 };
 canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = e => {
+  endInputStroke(e);
   if (mousePan?.pointerId === e.pointerId) mousePan = null;
   touches.delete(e.pointerId); drawing = false; newStroke = true;
   if (!touches.size) pinch = null;
@@ -608,6 +647,7 @@ async function playHistory() {
     people.clear(); marks.length = 0;
     if (!data.events.length) { $('replay-status').textContent = 'Пока нет следов'; return; }
     const start = data.events[0].time, end = data.events.at(-1).time + 4000, speed = Number($('speed').value), began = performance.now(); let i = 0;
+    applyDecay({ time: start, clock: start, rate: 1, coverage: 0 }, true);
     function tick() {
       if (run !== replayRun) return;
       replayClock = Math.min(end, start + (performance.now() - began) * speed);

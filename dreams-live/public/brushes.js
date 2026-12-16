@@ -6,6 +6,12 @@ export function colorHue(color) {
   const high = Math.max(r, g, b), delta = high - Math.min(r, g, b);
   return !delta ? 0 : high === r ? ((g - b) / delta + 6) % 6 * 60 : high === g ? ((b - r) / delta + 2) * 60 : ((r - g) / delta + 4) * 60;
 }
+export function prismHues(color) { const hue = colorHue(color); return [(hue + 60) % 360, (hue + 150) % 360]; }
+export function describeAura(aura) {
+  if (aura.brush !== 'prism') return aura;
+  const name = hue => hue < 15 || hue >= 345 ? 'красный' : hue < 45 ? 'оранжевый' : hue < 65 ? 'жёлтый' : hue < 90 ? 'лаймовый' : hue < 150 ? 'зелёный' : hue < 190 ? 'бирюзовый' : hue < 215 ? 'голубой' : hue < 265 ? 'синий' : hue < 295 ? 'фиолетовый' : 'розовый';
+  return { ...aura, name: `Призма · ${prismHues(aura.color).map(name).join(' + ')}` };
+}
 export function taper(stroke, at) {
   const ramp = Math.min(75 * (stroke.scale || 1), Math.max(12 * (stroke.scale || 1), stroke.length * .38));
   return .06 + .94 * smooth(at / ramp) * smooth((stroke.length - at) / ramp);
