@@ -37,7 +37,7 @@ const configReady = bootstrap().then(config => {
   world = config.world; testMode = config.testMode; eventCooldown = config.cooldown;
   document.body.dataset.world = world; $('record').textContent = recordLabel(); $('record').disabled = false;
   timeOffset = config.serverTime - Date.now();
-  $('connection').textContent = connectionLabel(); $('next-aura').hidden = !testMode;
+  $('connection').textContent = connectionLabel();
   if (!wall && !replay) {
     if (config.session) activate(config.session, config.serverTime);
     else if (config.retryAt > config.serverTime) {
@@ -152,6 +152,13 @@ for (const [stop, color] of [[0, '#ffabc8'], [.2, '#ffd3a4'], [.38, '#fff3c4'], 
 prismCtx.fillStyle = spectrum; prismCtx.beginPath(); prismCtx.moveTo(-64, 0); prismCtx.lineTo(-9.6, -11.52); prismCtx.lineTo(64, 0); prismCtx.lineTo(9.6, 11.52); prismCtx.closePath();
 prismCtx.globalAlpha = .32; prismCtx.filter = 'blur(3px)'; prismCtx.fill(); prismCtx.filter = 'none'; prismCtx.globalAlpha = 1; prismCtx.fill();
 prismCtx.globalAlpha = .64; prismCtx.strokeStyle = '#fff6f2'; prismCtx.lineWidth = .8; prismCtx.beginPath(); prismCtx.moveTo(-15.36, 0); prismCtx.lineTo(15.36, 0); prismCtx.moveTo(0, -25.6); prismCtx.lineTo(0, 25.6); prismCtx.stroke();
+const prismColors = new Map();
+function coloredPrism(color) {
+  if (prismColors.has(color)) return prismColors.get(color);
+  const image = document.createElement('canvas'); image.width = 144; image.height = 80;
+  const p = image.getContext('2d'); p.drawImage(prismSprite, 0, 0); p.globalCompositeOperation = 'source-atop'; p.globalAlpha = .4; p.fillStyle = color; p.fillRect(0, 0, 144, 80);
+  prismColors.set(color, image); return image;
+}
 const flowerSprites = new Map();
 function flowerSprite(color) {
   if (flowerSprites.has(color)) return flowerSprites.get(color);
@@ -183,10 +190,11 @@ function auraSprite(type, color, variant) {
     if (variant % 3 === 0) { p.fillStyle = rgba(color, .25); p.beginPath(); p.arc(r + 8, 15, 3 + random() * 6, 0, 7); p.fill(); }
   } else if (type === 'fire') {
     const g = p.createLinearGradient(0, 30, 0, -60);
-    const flame = color === '#ffbd9c' ? '#ed642b' : '#dc397e';
+    const channels = rgb(color), low = Math.min(...channels), range = Math.max(...channels) - low || 1;
+    const flame = '#' + channels.map(v => Math.round(40 + (v - low) / range * 165).toString(16).padStart(2, '0')).join('');
     g.addColorStop(0, rgba(flame, 0)); g.addColorStop(.3, rgba(flame, .85)); g.addColorStop(.7, rgba(flame, .65)); g.addColorStop(1, rgba(flame, 0));
     p.fillStyle = g; p.beginPath(); p.moveTo(-22, 27); p.bezierCurveTo(-42, -6, 10, -24, -10 + random() * 24, -64); p.bezierCurveTo(49, -23, 26, 7, 22, 27); p.closePath(); p.fill();
-    p.fillStyle = color === '#ffbd9c' ? '#ffae4780' : '#ff739c80'; p.beginPath(); p.moveTo(-9, 20); p.quadraticCurveTo(-16, -5, 5, -27); p.quadraticCurveTo(3, -3, 13, 20); p.fill();
+    p.fillStyle = rgba(color, .45); p.beginPath(); p.moveTo(-9, 20); p.quadraticCurveTo(-16, -5, 5, -27); p.quadraticCurveTo(3, -3, 13, 20); p.fill();
     for (let i = 0; i < 3; i++) { p.fillStyle = rgba(color, .7); p.beginPath(); p.arc((random() - .5) * 65, -35 - random() * 24, 1 + random(), 0, 7); p.fill(); }
   } else {
     p.beginPath();
@@ -275,7 +283,7 @@ function render() {
     } else if (m.type === 'prism') {
       const size = m.size * (.2 + .8 * edge) * Math.min(1, age / m.grow);
       ctx.save(); ctx.translate(mx, my); ctx.rotate(m.angle + Math.sin(now / 5000 + m.phase) * .035);
-      ctx.drawImage(prismSprite, -size * 1.125, -size * .625, size * 2.25, size * 1.25); ctx.restore();
+      ctx.drawImage(coloredPrism(m.color), -size * 1.125, -size * .625, size * 2.25, size * 1.25); ctx.restore();
     } else if (['cloud', 'liquid', 'fire', 'lightning', 'neon'].includes(m.type)) {
       const breath = 1 + Math.sin(now / (m.type === 'fire' ? 400 : 2800) + m.phase) * (m.type === 'fire' ? .07 : .025);
       const size = m.size * (.15 + .85 * edge) * Math.min(1, age / m.grow) * breath;
@@ -291,7 +299,7 @@ function render() {
   ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
   for (const p of people.values()) {
-    if (!p.tip || now > p.until || now - p.tipAt > 2400) continue;
+    if (!p.tip || (p.until !== null && now > p.until) || now - p.tipAt > 2400) continue;
     const x = (p.tip[0] - view.x) * view.zoom, y = (p.tip[1] - view.y) * view.zoom;
     if (x < -20 || y < -20 || x > W + 20 || y > W + 20) continue;
     ctx.strokeStyle = p.aura.color; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(x, y, 11 + Math.sin(now / 200) * 2, 0, Math.PI * 2); ctx.stroke();
@@ -306,14 +314,9 @@ function render() {
   if (world === 'sandbox' && wall) { ctx.font = '16px system-ui'; ctx.fillStyle = '#e5c8ff'; ctx.fillText('ТЕСТ · НЕ ЗАПИСЬ ИВЕНТА', W / 2, 36); }
   ctx.restore();
   if (session) {
-    const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
-    const time = `${String(Math.floor(left / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}`;
-    if ($('timer').textContent !== time) $('timer').textContent = time;
-    $('timer-hud').classList.toggle('ending', left <= 10);
-    if (!hintShown && Date.now() >= hintAt && left > 0) {
+    if (!hintShown && Date.now() >= hintAt) {
       hintShown = true; $('discover').hidden = false;
     }
-    if (!left && $('intro').hidden) finish();
   }
   if (perfEnabled) {
     const stamp = performance.now(); perfFrames++; perfDrawMs += stamp - frameStarted;
@@ -328,13 +331,15 @@ function focusArea(area) {
   if (!area || wall || replay) return;
   setView(view, area.zoom, 0, 0, [area.x * W, area.y * W]); updateZoom();
 }
-function activate(data, serverTime) {
-  session = data; deadline = Date.now() + data.until - serverTime; delivery.reset(data.token, data.seq || 0); newStroke = true; closedAttempt = false; hintShown = false;
+function activate(data, serverTime, keepView = false) {
+  const wasHand = handMode;
+  session = data; deadline = data.until === null ? Infinity : Date.now() + data.until - serverTime; delivery.reset(data.token, data.seq || 0); newStroke = true; closedAttempt = false;
+  if (!keepView) hintShown = false;
   savingRetry = false; $('connection').textContent = connectionLabel();
-  focusArea(data.area);
-  hintAt = Date.now() + Math.max(0, (data.startedAt || data.until - 60000) + 8000 - serverTime);
-  $('timer-hud').hidden = wall || replay;
-  $('rest-panel').hidden = true; $('tool-draw').disabled = false; setHandMode(false);
+  if (!keepView) { focusArea(data.area); hintAt = Date.now() + 8000; }
+  $('timer-hud').hidden = true;
+  $('next-aura').hidden = wall || replay; $('next-color').hidden = wall || replay;
+  $('rest-panel').hidden = true; $('tool-draw').disabled = false; setHandMode(keepView ? wasHand : false);
   if (!people.has(data.token)) people.set(data.token, { ...data, steps: 0, last: null });
   $('intro').hidden = true; $('discover').hidden = true; $('message').textContent = '';
   $('aura').textContent = data.aura.name; $('aura').style.color = data.aura.color;
@@ -343,7 +348,7 @@ function activate(data, serverTime) {
 }
 function finish() {
   if (!session) return;
-  retryAt = testMode ? 0 : deadline + eventCooldown;
+  retryAt = 0;
   drawing = false; closedAttempt = true; $('discover').hidden = true; $('timer-hud').hidden = true;
   $('hint').textContent = 'ТВОЙ СЛЕД ОСТАЛСЯ В ОБЩЕМ СНЕ';
   session = null; delivery.reset(null); showRest(); refreshCountdown();
@@ -391,7 +396,7 @@ async function startAttempt() {
   if (startBusy) return;
   if (world === 'unknown') { $('message').textContent = 'Подожди подключения к общему сну.'; return; }
   if (Date.now() < retryAt) { refreshCountdown(); return; }
-  startBusy = true; $('start').disabled = true; $('next-aura').disabled = true;
+  startBusy = true; $('start').disabled = true; $('next-aura').disabled = true; $('next-color').disabled = true;
   try {
     const res = await fetch('/api/join', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
     const data = await res.json();
@@ -401,15 +406,29 @@ async function startAttempt() {
     }
     activate(data, data.serverTime);
   } catch (e) { $('message').textContent = e.message; }
-  finally { startBusy = false; $('start').disabled = false; $('next-aura').disabled = false; refreshCountdown(); }
+  finally { startBusy = false; $('start').disabled = false; $('next-aura').disabled = false; $('next-color').disabled = false; refreshCountdown(); }
+}
+async function changeTool(kind) {
+  if (startBusy || !session) return;
+  startBusy = true; drawing = false; newStroke = true;
+  $('next-aura').disabled = $('next-color').disabled = true;
+  try {
+    await delivery.drain();
+    const response = await fetch('/api/change', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: session.token, kind }), signal: AbortSignal.timeout(10000) });
+    const data = await response.json();
+    if (!response.ok) throw new Error('change');
+    activate(data, data.serverTime, true);
+  } catch { $('hint').textContent = 'Не удалось сменить ауру. Попробуй ещё раз — текущая кисть остаётся с тобой.'; }
+  finally { startBusy = false; $('next-aura').disabled = $('next-color').disabled = false; }
 }
 $('start').onclick = startAttempt;
 $('rest-start').onclick = startAttempt;
-$('next-aura').onclick = startAttempt;
+$('next-aura').onclick = () => changeTool('brush');
+$('next-color').onclick = () => changeTool('color');
 $('discover-close').onclick = () => { $('discover').hidden = true; };
 $('discover-show').onclick = () => { setView(view, 1); updateZoom(); $('discover').hidden = true; };
 function sample(e, first = false) {
-  if (!session || Date.now() >= deadline) return;
+  if (!session || startBusy || Date.now() >= deadline) return;
   if (!first && performance.now() - lastSample < 25) return;
   lastSample = performance.now();
   const [sx, sy] = screenPoint(e), [wx, wy] = worldPoint(view, sx, sy);

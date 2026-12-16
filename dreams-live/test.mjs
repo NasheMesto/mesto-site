@@ -9,6 +9,50 @@ import { createView, setView, worldPoint, SIZE } from './public/view.js';
 import { chooseArea, AREA_ZOOM } from './areas.mjs';
 import { createDelivery } from './public/delivery.js';
 
+test('changing a brush drains all previous points before replacing the aura', async () => {
+  const packets = [];
+  const delivery = createDelivery({ send: async p => { packets.push(structuredClone(p)); return { ok: true }; } });
+  delivery.reset('old');
+  for (let i = 0; i < 55; i++) delivery.enqueue([i / 100, .2, i ? 0 : 1]);
+  await delivery.drain();
+  assert.equal(packets.length, 2); assert.equal(packets.flatMap(p => p.points).length, 55);
+  assert.deepEqual(packets.map(p => p.seq), [1, 2]);
+  delivery.reset('new'); delivery.enqueue([.5, .6, 1]); await delivery.drain();
+  assert.equal(packets.at(-1).token, 'new'); assert.equal(packets.at(-1).seq, 1);
+});
+
+test('event drawing is unlimited, and independent random brush/color changes retain the area and history', async () => {
+  const dataDir = mkdtempSync(path.join(tmpdir(), 'dreams-free-'));
+  const server = createDreams({ dataDir, world: 'event' });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const realNow = Date.now;
+  try {
+    const first = await fetch(base + '/api/join', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    const cookie = first.headers.get('set-cookie').split(';')[0], headers = { 'Content-Type': 'application/json', Cookie: cookie };
+    let current = await first.json(); const area = current.area;
+    assert.equal(current.until, null); assert.equal(current.unlimited, true);
+    Date.now = () => realNow() + 61000;
+    const saved = await fetch(base + '/api/points', { method: 'POST', headers, body: JSON.stringify({ token: current.token, seq: 1, points: [[.2, .3, 1]] }) });
+    assert.equal(saved.status, 200, 'still drawing after the former minute limit');
+    for (let i = 0; i < 12; i++) {
+      const kind = i % 2 ? 'color' : 'brush', previous = current;
+      const changed = await fetch(base + '/api/change', { method: 'POST', headers, body: JSON.stringify({ token: current.token, kind }) });
+      assert.equal(changed.status, 200); current = await changed.json();
+      if (kind === 'brush') { assert.notEqual(current.aura.brush, previous.aura.brush); assert.equal(current.aura.color, previous.aura.color); }
+      else { assert.equal(current.aura.brush, previous.aura.brush); assert.notEqual(current.aura.color, previous.aura.color); }
+      assert.deepEqual(current.area, area); assert.equal(current.until, null);
+    }
+    const bootstrap = await (await fetch(base + '/api/bootstrap', { headers })).json();
+    assert.equal(bootstrap.cooldown, 0); assert.equal(bootstrap.retryAt, 0); assert.equal(bootstrap.session.token, current.token);
+    const history = await (await fetch(base + '/api/history')).json();
+    assert.equal(history.events[1].type, 'points'); assert.equal(history.events[1].seq, 1);
+    assert.equal(history.events.filter(e => e.type === 'join').length, 13);
+  } finally {
+    Date.now = realNow; server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
 test('live stream drops retired ink, keeps needed aura seeds, and leaves replay history intact', () => {
   const now = 1000000;
   const events = [
@@ -147,6 +191,10 @@ test('new branches start at the hand path, and star clusters alternate with spar
   const curls = generate('neon').filter(m => m.type === 'curl');
   assert.ok(curls.length > 20);
   for (const m of curls) assert.deepEqual(m.points[0], [m.anchorX, m.anchorY]);
+  const left = curls.filter(m => m.points[1][1] < m.anchorY).length, right = curls.length - left;
+  assert.ok(Math.max(left, right) > Math.min(left, right) * 2, 'one side carries the main rhythm');
+  const reaches = curls.map(m => Math.max(...m.points.map(p => Math.hypot(p[0] - m.anchorX, p[1] - m.anchorY))));
+  assert.ok(Math.max(...reaches) > Math.min(...reaches) * 3, 'small curls alternate with large accents');
   const lightning = generate('lightning').filter(m => m.electric);
   const groups = Map.groupBy ? Map.groupBy(lightning, m => m.at) : lightning.reduce((map, m) => map.set(m.at, [...(map.get(m.at) || []), m]), new Map());
   for (const group of groups.values()) {
@@ -156,7 +204,8 @@ test('new branches start at the hand path, and star clusters alternate with spar
   const stars = generate('dust').filter(m => m.type === 'star');
   const counts = new Map(); for (const m of stars) counts.set(m.at, (counts.get(m.at) || 0) + 1);
   assert.ok(Math.max(...counts.values()) >= 4); assert.ok(counts.size < 150);
-  for (const brush of ['cloud', 'liquid', 'fire', 'dust']) assert.ok(generate(brush).filter(m => !m.spread).every(m => m.opacity <= .025));
+  for (const brush of ['cloud', 'fire', 'dust']) assert.ok(generate(brush).filter(m => !m.spread).every(m => m.opacity <= .025));
+  for (const brush of ['liquid', 'lightning']) assert.ok(generate(brush).filter(m => !m.spread).every(m => m.opacity >= .15));
 });
 
 test('brushes taper at both ends and keep seeded, sparse, varied decoration', () => {
@@ -236,14 +285,14 @@ test('shared drawing: validation, deduplication, replay after restart, session l
   } finally { if (server?.listening) await stop(); rmSync(dataDir, { recursive: true, force: true }); }
 });
 
-test('test mode allows immediate retries while event mode keeps the pause', async () => {
+test('unlimited mode allows immediate fresh auras without accumulating active slots', async () => {
   const dataDir = mkdtempSync(path.join(tmpdir(), 'dreams-mode-'));
   const server = createDreams({ dataDir, testMode: true });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
   try {
     const landing = await fetch(base + '/api/landing'), cookie = landing.headers.get('set-cookie').split(';')[0], info = await landing.json();
-    assert.equal(info.testMode, true); assert.equal(info.cooldown, 0); assert.equal(info.duration, 60000);
+    assert.equal(info.testMode, true); assert.equal(info.cooldown, 0); assert.equal(info.duration, 0); assert.equal(info.unlimited, true);
     const otherRes = await fetch(base + '/api/join', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
     const other = await otherRes.json();
     let old;
@@ -251,7 +300,7 @@ test('test mode allows immediate retries while event mode keeps the pause', asyn
       const res = await fetch(base + '/api/join', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: '{}' });
       assert.equal(res.status, 200, 'no cooldown or accumulated active slots for the same tester');
       const data = await res.json(); assert.equal(data.cooldown, 0); assert.equal(data.area.zoom, 6); assert.notDeepEqual(data.area, other.area);
-      assert.equal(data.until - data.startedAt, 60000);
+      assert.equal(data.until, null); assert.equal(data.unlimited, true);
       if (old) {
         const expired = await fetch(base + '/api/points', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: old.token, seq: 1, points: [[.2, .2, 1, 1 / 24]] }) });
         assert.equal(expired.status, 403);

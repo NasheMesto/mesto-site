@@ -7,7 +7,7 @@ export function taper(stroke, at) {
 }
 export function beginStroke(seed, scale = 1) {
   const random = rng(seed);
-  return { length: 0, next: 8 * scale, scale, phase: random() * Math.PI * 2, phase2: random() * Math.PI * 2, seed, steps: 0 };
+  return { length: 0, next: 8 * scale, scale, phase: random() * Math.PI * 2, phase2: random() * Math.PI * 2, sideBias: random() < .5 ? -1 : 1, seed, steps: 0 };
 }
 export function brushStep(stroke, aura, x, y, previous, at, time) {
   const scale = stroke.scale || 1;
@@ -23,7 +23,7 @@ function unscaledStep(stroke, aura, x, y, previous, at, time) {
   const angle = Math.atan2(y - previous[1], x - previous[0]);
   const wave = .5 + .5 * Math.sin(at / 63 + stroke.phase) * Math.sin(at / 117 + stroke.phase2);
   const base = { stroke, at, anchorX: x, anchorY: y, color: aura.color, born: time, frost: aura.brush === 'frost' };
-  const result = [{ ...base, type: 'line', x, y, px: previous[0], py: previous[1], width: .55, opacity: aura.brush === 'frost' ? .045 : .018 }];
+  const result = [{ ...base, type: 'line', x, y, px: previous[0], py: previous[1], width: aura.brush === 'lightning' ? .9 : .55, opacity: aura.brush === 'lightning' ? .27 : aura.brush === 'frost' ? .045 : .018 }];
   const add = m => result.push({ ...base, spread: true, ...m });
   if (aura.brush === 'lightning' && random() < .27 + wave * .25) {
     const side = random() < .5 ? -1 : 1, heading = angle + side * (.5 + random() * 1.3);
@@ -40,13 +40,15 @@ function unscaledStep(stroke, aura, x, y, previous, at, time) {
       }
       px = ex; py = ey;
     }
-  } else if (aura.brush === 'neon' && random() < .21 + wave * .22) {
-    const side = random() < .5 ? -1 : 1, heading = angle + side * (.6 + random() * .9);
-    const length = 17 + random() ** 1.2 * 50, radius = length * (.18 + random() * .26);
-    const points = [[x, y]], stem = length * .6;
+  } else if (aura.brush === 'neon' && random() < .07 + (.5 + .5 * Math.sin(at / 67 + stroke.phase)) ** 3 * .45) {
+    const rhythm = (.5 + .5 * Math.sin(at / 67 + stroke.phase)) ** 2;
+    const side = random() < .82 ? stroke.sideBias : -stroke.sideBias, heading = angle + side * (.4 + random() * 1.4);
+    const length = 9 + random() ** 2 * (24 + rhythm * 80), radius = length * (.17 + random() * .36);
+    const points = [[x, y]], stem = length * (.25 + random() * .45);
     for (let i = 1; i <= 5; i++) {
       const t = i / 5;
-      points.push([x + Math.cos(heading) * stem * t, y + Math.sin(heading) * stem * t]);
+      const v = side * radius * .3 * Math.sin(t * Math.PI / 2);
+      points.push([x + Math.cos(heading) * stem * t - Math.sin(heading) * v, y + Math.sin(heading) * stem * t + Math.cos(heading) * v]);
     }
     const sx = points.at(-1)[0], sy = points.at(-1)[1];
     for (let i = 1; i <= 18; i++) {
@@ -54,10 +56,14 @@ function unscaledStep(stroke, aura, x, y, previous, at, time) {
       const u = r * Math.sin(a), v = side * (radius - r * Math.cos(a));
       points.push([sx + Math.cos(heading) * u - Math.sin(heading) * v, sy + Math.sin(heading) * u + Math.cos(heading) * v]);
     }
-    add({ type: 'curl', x, y, points, hue: random() * 360, width: .8 + random() * .6, opacity: .65, grow: 700 + random() * 800 });
+    const [red, green, blue] = [1, 3, 5].map(i => parseInt(aura.color.slice(i, i + 2), 16));
+    const high = Math.max(red, green, blue), delta = high - Math.min(red, green, blue);
+    const hue = !delta ? 0 : high === red ? ((green - blue) / delta + 6) % 6 * 60 : high === green ? ((blue - red) / delta + 2) * 60 : ((red - green) / delta + 4) * 60;
+    add({ type: 'curl', x, y, points, hue: hue + (random() - .5) * 70, width: .55 + random() * .8, opacity: .65, grow: 500 + random() * 1200 });
   } else if (['cloud', 'liquid', 'fire'].includes(aura.brush)) {
     // Sparse cached motifs, with deterministic variation for live and replay.
-    result[0].opacity = 0;
+    result[0].opacity = aura.brush === 'liquid' ? .19 : 0;
+    if (aura.brush === 'liquid') result[0].width = 1.1;
     const chance = { cloud: .26, liquid: .32, fire: .38 }[aura.brush];
     if (random() < chance) {
       const offset = (random() - .5) * (aura.brush === 'cloud' ? 25 : 12);

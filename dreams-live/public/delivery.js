@@ -4,6 +4,15 @@ export function createDelivery({ send, expired, retry, recovered, now = Date.now
   return {
     reset(token, seq = 0) { state = token ? { token, seq, queue: [], packet: null, failures: 0, nextTry: 0 } : null; },
     enqueue(point) { state?.queue.push(point); },
+    async drain(timeout = 15000) {
+      const current = state, started = Date.now();
+      while (state === current && current && (busy || current.packet || current.queue.length)) {
+        if (Date.now() - started > timeout) throw new Error('save_pending');
+        await this.flush();
+        if (busy || current.packet || current.queue.length) await new Promise(resolve => setTimeout(resolve, 50));
+      }
+      if (state !== current) throw new Error('attempt_changed');
+    },
     async flush() {
       if (busy || !state || now() < state.nextTry || (!state.packet && !state.queue.length)) return;
       const current = state;

@@ -26,6 +26,18 @@ export const auras = [
   { name: 'Мятные радужные завитки', brush: 'neon', color: '#b9f7de' },
   { name: 'Розовая неоновая радуга', brush: 'neon', color: '#ffc1e6' },
 ];
+const brushNames = { dust: 'Космическая пыльца', frost: 'Морозная свежесть', bloom: 'Цветение', prism: 'Призма', cloud: 'Облака', liquid: 'Пузыри', fire: 'Огонь', lightning: 'Молния', neon: 'Радужные завитки' };
+const palette = [
+  ['лаванда', '#d9b5ff'], ['мята', '#b5eee5'], ['персик', '#ffc6b5'], ['небо', '#b9daff'],
+  ['роза', '#f5bfdf'], ['сирень', '#d8c4ff'], ['перламутр', '#e1d0ff'], ['лимон', '#f6e6a4'],
+];
+export function changeAura(previous, kind) {
+  const brushes = Object.keys(brushNames).filter(b => b !== previous.brush);
+  const colors = palette.filter(([, color]) => color !== previous.color);
+  const brush = kind === 'brush' ? brushes[randomInt(brushes.length)] : previous.brush;
+  const [shade, color] = kind === 'color' ? colors[randomInt(colors.length)] : palette.find(([, c]) => c === previous.color) || ['свет', previous.color];
+  return { brush, color, name: `${brushNames[brush]} · ${shade}` };
+}
 
 export function runtimeConfig(env = process.env, dataRoot = path.join(root, 'data')) {
   const world = env.DREAMS_WORLD || (env.DREAMS_TEST_MODE === '1' ? 'sandbox' : 'event');
@@ -35,9 +47,9 @@ export function runtimeConfig(env = process.env, dataRoot = path.join(root, 'dat
 export function liveEvents(events, now = Date.now()) {
   const recent = events.filter(e => e.type === 'points' && e.time > now - 600000);
   const needed = new Set(recent.map(e => e.session));
-  return events.filter(e => e.type === 'join' ? needed.has(e.session) || e.until > now : e.type === 'points' && e.time > now - 600000);
+  return events.filter(e => e.type === 'join' ? needed.has(e.session) || e.until > now || (e.until === null && e.time > now - 120000) : e.type === 'points' && e.time > now - 600000);
 }
-export function createDreams({ testMode = false, world = testMode ? 'sandbox' : 'event', dataDir = path.join(root, 'data', world), duration = 60000, cooldown = 60000 } = {}) {
+export function createDreams({ testMode = false, world = testMode ? 'sandbox' : 'event', dataDir = path.join(root, 'data', world), duration = 0, cooldown = 0 } = {}) {
   mkdirSync(dataDir, { recursive: true });
   const journal = path.join(dataDir, 'events.jsonl');
   let events = [];
@@ -53,7 +65,9 @@ export function createDreams({ testMode = false, world = testMode ? 'sandbox' : 
     res.setHeader('Set-Cookie', `dreams=${visitor}; HttpOnly; SameSite=Lax; Path=/; Max-Age=86400`);
     return visitor;
   };
-  const freeArea = () => chooseArea(events, [...sessions.values()].filter(s => s.until > Date.now()).map(s => s.area));
+  const isActive = s => s && (s.until === null || s.until > Date.now());
+  const recentActive = s => isActive(s) && s.lastAt > Date.now() - 120000;
+  const freeArea = () => chooseArea(events, [...sessions.values()].filter(recentActive).map(s => s.area));
   function publish(data) {
     const event = { ...data, id: ++nextId, time: Date.now() };
     appendFileSync(journal, JSON.stringify(event) + '\n');
@@ -77,29 +91,38 @@ export function createDreams({ testMode = false, world = testMode ? 'sandbox' : 
         body = JSON.parse(raw);
         if (!body || typeof body !== 'object' || Array.isArray(body)) return json(400, { error: 'invalid_json' });
       } catch { return json(400, { error: 'invalid_json' }); }
-      if (url.pathname === '/api/join') {
+      if (url.pathname === '/api/join' || url.pathname === '/api/change') {
         const visitor = cookieFor(req, res);
         const previous = visitors.get(visitor);
-        if (!testMode && previous && Date.now() < previous.until + cooldown) return json(429, { error: 'rest', retryAt: previous.until + cooldown });
-        if (testMode && previous) previous.until = Math.min(previous.until, Date.now());
-        const active = [...sessions.values()].filter(s => s.until > Date.now()).length;
+        const changing = url.pathname === '/api/change';
+        if (changing && (!isActive(previous) || previous.token !== body.token)) return json(403, { error: 'expired' });
+        if (changing && !['brush', 'color'].includes(body.kind)) return json(400, { error: 'change_kind' });
+        if (!changing && duration > 0 && !testMode && previous && Date.now() < previous.until + cooldown) return json(429, { error: 'rest', retryAt: previous.until + cooldown });
+        const active = [...sessions.values()].filter(s => s !== previous && recentActive(s)).length;
         if (active >= 12) return json(429, { error: 'busy', retryAt: Date.now() + 5000 });
-        const area = freeArea();
-        const token = randomUUID(), aura = auras[randomInt(auras.length)];
+        const area = changing ? previous.area : freeArea();
+        const token = randomUUID(), aura = changing ? changeAura(previous.aura, body.kind) : auras[randomInt(auras.length)];
         const startedAt = Date.now();
-        const session = { token, until: startedAt + duration, startedAt, aura, area, world, testMode, cooldown: testMode ? 0 : cooldown, seed: randomInt(2147483647), seq: 0, lastAt: 0, count: 0, stroke: 0 };
+        if (previous) previous.until = startedAt;
+        const session = { token, until: duration ? startedAt + duration : null, startedAt, aura, area, world, testMode, unlimited: !duration, cooldown: testMode ? 0 : cooldown, seed: randomInt(2147483647), seq: 0, lastAt: startedAt, budgetAt: startedAt, budget: 320, count: 0, stroke: 0 };
         sessions.set(token, session); visitors.set(visitor, session);
         publish({ type: 'join', session: token, aura, seed: session.seed, until: session.until });
         return json(200, { ...session, serverTime: Date.now() });
       }
       if (url.pathname === '/api/points') {
         const session = sessions.get(body.token);
-        if (!session || Date.now() >= session.until) return json(403, { error: 'expired' });
+        if (!isActive(session)) return json(403, { error: 'expired' });
         if (!Number.isSafeInteger(body.seq) || body.seq < 1) return json(400, { error: 'sequence' });
         if (body.seq <= session.seq) return json(200, { duplicate: true });
         if (body.seq !== session.seq + 1) return json(409, { error: 'sequence', expected: session.seq + 1 });
         if (!Array.isArray(body.points) || !body.points.length || body.points.length > 48 || !body.points.every(p => Array.isArray(p) && (p.length === 3 || p.length === 4) && p.every(Number.isFinite) && p[0] >= 0 && p[0] <= 1 && p[1] >= 0 && p[1] <= 1 && (p[2] === 0 || p[2] === 1) && (p.length === 3 || (p[3] >= 1 / 24 && p[3] <= 1)))) return json(400, { error: 'points' });
-        if (session.count + body.points.length > Math.ceil(duration / 1000) * 80 + 64) return json(429, { error: 'limit' });
+        if (duration && session.count + body.points.length > Math.ceil(duration / 1000) * 80 + 64) return json(429, { error: 'limit' });
+        if (!duration) {
+          session.budget = Math.min(320, session.budget + (Date.now() - session.budgetAt) * .08); session.budgetAt = Date.now();
+          if (session.budget < body.points.length) return json(429, { error: 'rate' });
+          session.budget -= body.points.length;
+        }
+        session.lastAt = Date.now();
         session.count += body.points.length; session.seq = body.seq;
         publish({ type: 'points', session: body.token, seq: body.seq, points: body.points });
         return json(200, { ok: true });
@@ -110,13 +133,13 @@ export function createDreams({ testMode = false, world = testMode ? 'sandbox' : 
     if (['/api/landing', '/api/config', '/api/bootstrap'].includes(url.pathname)) {
       const visitor = url.pathname === '/api/config' ? visitorCookie(req) : cookieFor(req, res);
       const active = visitors.get(visitor), serverTime = Date.now();
-      return json(200, { world, testMode, cooldown: testMode ? 0 : cooldown, duration,
-        ...(url.pathname === '/api/bootstrap' ? { serverTime, session: active && active.until > serverTime ? active : null, retryAt: !testMode && active ? active.until + cooldown : 0 } : {}) });
+      return json(200, { world, testMode, cooldown: duration && !testMode ? cooldown : 0, duration, unlimited: !duration,
+        ...(url.pathname === '/api/bootstrap' ? { serverTime, session: isActive(active) ? active : null, retryAt: duration && !testMode && active ? active.until + cooldown : 0 } : {}) });
     }
     if (url.pathname === '/api/attempt') {
       const cookie = visitorCookie(req);
       const active = visitors.get(cookie);
-      return json(200, { session: active && active.until > Date.now() ? active : null, retryAt: !testMode && active ? active.until + cooldown : 0, serverTime: Date.now() });
+      return json(200, { session: isActive(active) ? active : null, retryAt: duration && !testMode && active ? active.until + cooldown : 0, serverTime: Date.now() });
     }
     if (url.pathname === '/api/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
@@ -139,8 +162,8 @@ export function createDreams({ testMode = false, world = testMode ? 'sandbox' : 
   });
   const heartbeat = setInterval(() => {
     for (const res of clients) { if (res.writableLength > 2e6) { clients.delete(res); res.destroy(); } else res.write(': heartbeat\n\n'); }
-    for (const [key, value] of sessions) if (Date.now() > value.until + cooldown + 60000) sessions.delete(key);
-    for (const [key, value] of visitors) if (Date.now() > value.until + cooldown + 60000) visitors.delete(key);
+    for (const [key, value] of sessions) if (value.until === null ? Date.now() - value.lastAt > 86400000 : Date.now() > value.until + cooldown + 60000) sessions.delete(key);
+    for (const [key, value] of visitors) if (value.until === null ? Date.now() - value.lastAt > 86400000 : Date.now() > value.until + cooldown + 60000) visitors.delete(key);
   }, 10000);
   heartbeat.unref();
   server.on('close', () => clearInterval(heartbeat));
