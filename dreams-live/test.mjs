@@ -1,3 +1,4 @@
+import { historyAt } from './public/history.js';
 import { fadingWeights, retirementOpacity, retireOverflow } from './public/fading.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -415,4 +416,17 @@ test('aging crossfades blur layers continuously and retires overflow without del
   assert.equal(retirementOpacity(marks[0], 4000), 0);
   assert.equal(retirementOpacity(marks.at(-1), 4000), 1);
   retireOverflow(marks, 2000); assert.equal(marks[0].retireAt, 1000, 'fade is not restarted every frame');
+});
+
+test('guest seeking rebuilds visible past ink with the recorded fade clock and excludes future strokes', () => {
+  const events = [
+    {type:'join',time:0,session:'old'}, {type:'points',time:10,session:'old',decayTime:10,decayRate:1},
+    {type:'join',time:100,session:'fresh'}, {type:'points',time:200,session:'fresh',decayTime:500000,decayRate:30},
+    {type:'decay',time:1000,decayTime:700000,decayRate:1}, {type:'points',time:2000,session:'fresh',decayTime:701000,decayRate:1},
+  ];
+  const early = historyAt(events, 50); assert.equal(early.next,2); assert.deepEqual(early.events.map(e=>e.session),['old','old']);
+  const later = historyAt(events, 1500); assert.equal(later.next,5); assert.equal(later.decay.clock,700500);
+  assert.deepEqual(later.events.map(e=>e.session),['fresh','fresh']);
+  assert.equal(historyAt(events,2000).events.filter(e=>e.type==='points').length,2);
+  assert.equal(events.length,6,'seeking never modifies the event journal');
 });

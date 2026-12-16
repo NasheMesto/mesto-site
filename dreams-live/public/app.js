@@ -1,3 +1,4 @@
+import { historyAt } from './history.js';
 import { beginStroke, brushStep, taper, rng, prismHues, describeAura } from './brushes.js';
 import { createView, setView, worldPoint, MAX_ZOOM } from './view.js';
 import { createDelivery } from './delivery.js';
@@ -676,24 +677,70 @@ $('record').onclick = async () => {
 window.addEventListener('beforeunload', e => { if (recording) { e.preventDefault(); e.returnValue = ''; } });
 $('fullscreen').onclick = () => document.documentElement.requestFullscreen();
 
-let replayRun = 0;
-async function playHistory() {
-  const run = ++replayRun; $('play').disabled = true;
-  try {
-    const res = await fetch('/api/history'), data = await res.json();
-    people.clear(); marks.length = 0;
-    if (!data.events.length) { $('replay-status').textContent = 'Пока нет следов'; return; }
-    const start = data.events[0].time, end = data.events.at(-1).time + 4000, speed = Number($('speed').value), began = performance.now(); let i = 0;
-    applyDecay({ time: start, clock: start, rate: 1, coverage: 0 }, true);
-    function tick() {
-      if (run !== replayRun) return;
-      replayClock = Math.min(end, start + (performance.now() - began) * speed);
-      while (i < data.events.length && data.events[i].time <= replayClock) accept(data.events[i++]);
-      $('replay-status').textContent = `Следы: ${i} / ${data.events.length}`;
-      if (replayClock < end) requestAnimationFrame(tick);
-    }
-    tick();
-  } finally { $('play').disabled = false; }
+let replayRun = 0, replayEvents = [], replayIndex = 0, replayStart = 0, replayEnd = 0;
+let replayPaused = false, replaySeeking = false, replayLast = 0, seekTimer;
+const eveningTime = time => new Intl.DateTimeFormat('ru-RU', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(time);
+function updateReplay() {
+  if (!replayEvents.length) return;
+  const time = replayClock ?? replayStart;
+  $('replay-time').textContent = eveningTime(time);
+  $('replay-seek').value = Math.round((time - replayStart) / Math.max(1, replayEnd - replayStart) * 1000);
+  $('replay-seek').setAttribute('aria-valuetext', eveningTime(time));
+  $('replay-pause').textContent = replayPaused ? 'Продолжить' : 'Пауза';
+  $('replay-status').textContent = replaySeeking ? 'Собираем этот момент…' : time >= replayEnd ? 'Ты посмотрел весь сон к этому моменту. Историю можно обновить.' : 'Выбери момент на шкале — например, когда ты рисовал.';
 }
-$('play').onclick = playHistory; if (replay) { $('connection').textContent = 'Память вечера'; playHistory(); }
+async function seekHistory(time) {
+  const run = ++replayRun; replaySeeking = true;
+  replayClock = time; updateReplay();
+  const state = historyAt(replayEvents, time);
+  people.clear(); marks.length = 0; agingAt = -Infinity; agingView = '';
+  applyDecay(state.decay, true);
+  for (let i = 0; i < state.events.length; i++) {
+    if (run !== replayRun) return;
+    accept(state.events[i]);
+    if (i % 500 === 499) await new Promise(requestAnimationFrame);
+  }
+  if (run !== replayRun) return;
+  replayIndex = state.next; replaySeeking = false; replayLast = performance.now(); updateReplay();
+}
+async function playHistory(refresh = false) {
+  clearTimeout(seekTimer);
+  $('play').disabled = true; $('replay-refresh').disabled = true;
+  try {
+    if (refresh || !replayEvents.some(event => event.type === 'points')) {
+      $('replay-status').textContent = 'Загружаем память вечера…';
+      const res = await fetch('/api/history'); if (!res.ok) throw new Error('history');
+      const data = await res.json(); replayEvents = data.events;
+      if (!replayEvents.some(event => event.type === 'points')) { $('replay-status').textContent = 'Сон только начинается — первые рисунки скоро появятся.'; return; }
+      replayStart = replayEvents[0].time; replayEnd = replayEvents.at(-1).time + 4000;
+      $('replay-start').textContent = eveningTime(replayStart); $('replay-end').textContent = eveningTime(replayEnd);
+      $('replay-seek').disabled = false; $('replay-pause').disabled = false;
+    }
+    replayPaused = false; await seekHistory(replayStart);
+  } catch { $('replay-status').textContent = 'Не получилось загрузить историю. Нажми «Обновить историю» ещё раз.'; }
+  finally { $('play').disabled = false; $('replay-refresh').disabled = false; }
+}
+function replayTick(stamp) {
+  if (replay && replayEvents.length && !replayPaused && !replaySeeking && replayClock !== null) {
+    const delta = replayLast ? Math.min(250, stamp - replayLast) : 0;
+    replayClock = Math.min(replayEnd, replayClock + delta * Number($('speed').value));
+    let count = 0;
+    while (replayIndex < replayEvents.length && replayEvents[replayIndex].time <= replayClock && count++ < 500) accept(replayEvents[replayIndex++]);
+    // Do not skip geometry during dense bursts: slow playback until it catches up.
+    if (replayIndex < replayEvents.length && replayEvents[replayIndex].time <= replayClock) replayClock = replayEvents[replayIndex].time;
+    if (replayClock >= replayEnd) replayPaused = true;
+    updateReplay();
+  }
+  replayLast = stamp; requestAnimationFrame(replayTick);
+}
+$('replay-pause').onclick = () => { replayPaused = !replayPaused; replayLast = performance.now(); updateReplay(); };
+$('replay-seek').oninput = () => {
+  replayPaused = true; replaySeeking = true; ++replayRun; clearTimeout(seekTimer);
+  $('replay-pause').textContent = 'Продолжить';
+  const target = replayStart + Number($('replay-seek').value) / 1000 * (replayEnd - replayStart);
+  $('replay-time').textContent = eveningTime(target);
+  seekTimer = setTimeout(() => seekHistory(target), 100);
+};
+$('play').onclick = () => playHistory(); $('replay-refresh').onclick = () => playHistory(true);
+if (replay) { $('connection').textContent = 'Память вечера'; playHistory(); requestAnimationFrame(replayTick); }
 render();

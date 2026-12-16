@@ -68,3 +68,11 @@ body.replay .workspace>.stage{width:min(100vw,calc(100svh - 90px));margin:auto}
   #zoom-controls button{padding:6px 9px;font-size:12px}
   .control-instructions .zoom-hint{font-size:11px;line-height:1.45;margin-top:6px}
 }
+
+.history-link{font-size:13px;color:#dfd4ed;text-decoration:none;border-bottom:1px solid #c8b1e055;padding:6px 0;margin-top:2px}
+body.replay .workspace>.stage{width:min(100vw,calc(100svh - 230px));margin:0 auto}
+#replay-controls{max-width:760px;margin:auto;padding:18px 20px 24px;display:flex;gap:12px;align-items:center}
+.replay-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%}.replay-heading strong{font-size:16px;font-weight:400}.replay-heading a{font-size:13px;color:#dfd4ed}
+.replay-timeline{width:100%;font-size:11px;color:#b9aec8}.replay-timeline input{width:100%;display:block;margin:10px 0;accent-color:#d8c4ed;touch-action:pan-y}.replay-times{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums}.replay-times output{color:#fff}
+.replay-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.replay-actions button,.replay-actions select{font-size:12px;padding:8px 12px}.replay-actions label{font-size:12px}#replay-status{font-size:12px;color:#b9aec8;width:100%;line-height:1.5}
+@media(max-width:550px){body.replay .workspace>.stage{width:min(100vw,max(160px,calc(100svh - 270px)))}#replay-controls{padding:14px 16px 20px}.replay-actions{gap:6px}.replay-heading strong{font-size:14px}}
