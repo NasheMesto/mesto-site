@@ -1,3 +1,4 @@
+import { NotesStore } from './notes.mjs';
 import { gzip } from 'node:zlib';
 import http from 'node:http';
 import { randomUUID, randomInt } from 'node:crypto';
@@ -55,6 +56,8 @@ export function liveEvents(events, now = Date.now()) {
 export function createDreams({ testMode = false, world = testMode ? 'sandbox' : 'event', dataDir = path.join(root, 'data', world), duration = 0, cooldown = 0 } = {}) {
   mkdirSync(dataDir, { recursive: true });
   const journal = path.join(dataDir, 'events.jsonl');
+  const notes = new NotesStore(path.join(dataDir, 'notes.jsonl'), { testMode });
+  const noteClients = new Set();
   let events = [];
   if (existsSync(journal)) {
     const lines = readFileSync(journal, 'utf8').split('\n').filter(Boolean);
@@ -103,6 +106,13 @@ export function createDreams({ testMode = false, world = testMode ? 'sandbox' : 
         body = JSON.parse(raw);
         if (!body || typeof body !== 'object' || Array.isArray(body)) return json(400, { error: 'invalid_json' });
       } catch { return json(400, { error: 'invalid_json' }); }
+      if (url.pathname === '/api/notes') {
+        const device = cookieFor(req, res);
+        let result;
+        try { result = notes.submit(device, body); } catch { return json(503, { error: 'notes_unavailable' }); }
+        if (result.status === 201) for (const viewer of noteClients) viewer.write(`id: ${result.note.id}\ndata: ${JSON.stringify(result.note)}\n\n`);
+        return json(result.status, result);
+      }
       if (url.pathname === '/api/join' || url.pathname === '/api/change') {
         const visitor = cookieFor(req, res);
         const previous = visitors.get(visitor);
@@ -149,6 +159,16 @@ export function createDreams({ testMode = false, world = testMode ? 'sandbox' : 
       return json(200, { world, testMode, cooldown: duration && !testMode ? cooldown : 0, duration, unlimited: !duration, decay: field.advance(serverTime),
         ...(url.pathname === '/api/bootstrap' ? { serverTime, session: isActive(active) ? active : null, retryAt: duration && !testMode && active ? active.until + cooldown : 0 } : {}) });
     }
+    if (url.pathname === '/api/notes') {
+      const device = cookieFor(req, res), before = Number(url.searchParams.get('before'));
+      return json(200, { ...notes.page(before > 0 ? before : Infinity), state: notes.state(device), world, testMode, limit: 240 });
+    }
+    if (url.pathname === '/api/notes/events') {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' }); res.flushHeaders();
+      const after = Number(req.headers['last-event-id'] || url.searchParams.get('after') || 0);
+      for (const note of notes.page().notes) if (note.id > after) res.write(`id: ${note.id}\ndata: ${JSON.stringify(note)}\n\n`);
+      noteClients.add(res); req.on('close', () => noteClients.delete(res)); return;
+    }
     if (url.pathname === '/api/attempt') {
       const cookie = visitorCookie(req);
       const active = visitors.get(cookie);
@@ -177,13 +197,14 @@ export function createDreams({ testMode = false, world = testMode ? 'sandbox' : 
       return;
     }
     if (url.pathname === '/api/health') return json(200, { ok: true, world, viewers: clients.size, events: events.length, coverage: field.coverage, fadeRate: field.rate });
-    const files = { '/': 'index.html', '/wall': 'index.html', '/replay': 'index.html', '/app.js': 'app.js', '/brushes.js': 'brushes.js', '/view.js': 'view.js', '/delivery.js': 'delivery.js', '/smoothing.js': 'smoothing.js', '/fading.js': 'fading.js', '/history.js': 'history.js', '/style.css': 'style.css' };
+    const files = { '/notes': 'notes.html', '/notes.js': 'notes.js', '/notes.css': 'notes.css', '/': 'index.html', '/wall': 'index.html', '/replay': 'index.html', '/app.js': 'app.js', '/brushes.js': 'brushes.js', '/view.js': 'view.js', '/delivery.js': 'delivery.js', '/smoothing.js': 'smoothing.js', '/fading.js': 'fading.js', '/history.js': 'history.js', '/style.css': 'style.css' };
     const file = files[url.pathname];
     if (!file) return json(404, { error: 'not_found' });
     res.writeHead(200, { 'Content-Type': file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
     res.end(readFileSync(path.join(root, 'public', file)));
   });
   const heartbeat = setInterval(() => {
+    for (const res of noteClients) { if (res.writableLength > 2e6) { noteClients.delete(res); res.destroy(); } else res.write(': heartbeat\n\n'); }
     for (const res of clients) { if (res.writableLength > 2e6) { clients.delete(res); res.destroy(); } else res.write(': heartbeat\n\n'); }
     for (const [key, value] of sessions) if (value.until === null ? Date.now() - value.lastAt > 86400000 : Date.now() > value.until + cooldown + 60000) sessions.delete(key);
     for (const [key, value] of visitors) if (value.until === null ? Date.now() - value.lastAt > 86400000 : Date.now() > value.until + cooldown + 60000) visitors.delete(key);

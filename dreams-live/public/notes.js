@@ -1,0 +1,67 @@
+const $ = id => document.getElementById(id);
+const seen = new Set(); let retryAt = 0, timeOffset = 0, sending = false, testMode = false, nextMinutes = 1, source, oldest = Infinity;
+const draftKey = 'dreams-note-draft', requestKey = 'dreams-note-request';
+let requestId = null;
+try { $('message').value = sessionStorage.getItem(draftKey) || ''; requestId = sessionStorage.getItem(requestKey); } catch {}
+const currentTime = () => Date.now() + timeOffset;
+const clock = new Intl.DateTimeFormat('ru-RU', {timeZone:'Asia/Bangkok',hour:'2-digit',minute:'2-digit'});
+function updateState(state) { if (!state) return; retryAt = state.retryAt; nextMinutes = state.nextMinutes; timeOffset = state.serverTime - Date.now(); updateTimer(); }
+function updateTimer() {
+  const left = Math.max(0, Math.ceil((retryAt - currentTime()) / 1000)), time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  $('dock-status').textContent = left ? `Следующая через ${time}` : '';
+  $('cooldown').textContent = left ? `Новую записку можно будет приклеить через ${time}. Пока можно написать её здесь.` : testMode ? 'Песочница: ожидание между записками отключено.' : `После отправки — пауза ${nextMinutes} мин. До 240 знаков и 8 строк.`;
+  $('send').disabled = sending || left > 0 || !$('message').value.trim();
+  $('counter').textContent = `${$('message').value.length} / 240`;
+}
+function addNote(note, animate = false) {
+  if (seen.has(note.id)) return; seen.add(note.id); oldest = Math.min(oldest, note.id);
+  const card = document.createElement('article'); card.className = 'note' + (note.text.length > 110 || note.text.split('\n').length > 4 ? ' long' : '') + (animate ? ' new' : ''); card.dataset.id = note.id;
+  card.style.setProperty('--tilt', `${((note.style % 17) - 8) * .35}deg`);
+  card.style.setProperty('--tape-tilt', `${((note.style % 13) - 6)}deg`);
+  card.style.setProperty('--paper', ['#f1edda','#e6e8dc','#efe4d9','#e9e5d9'][note.style % 4]);
+  const text = document.createElement('p'); text.textContent = note.text;
+  const time = document.createElement('time'); time.dateTime = new Date(note.time).toISOString(); time.textContent = clock.format(note.time); card.append(text, time);
+  const before = [...$('notes').children].find(item => Number(item.dataset.id) < note.id); $('notes').insertBefore(card, before || null); $('empty').hidden = true;
+}
+async function load(older = false) {
+  $('older').disabled = true;
+  try {
+    const res = await fetch('/api/notes' + (older && Number.isFinite(oldest) ? `?before=${oldest}` : ''), {signal:AbortSignal.timeout(12000)});
+    if (!res.ok) throw new Error('load'); const data = await res.json();
+    testMode = data.testMode; updateState(data.state); for (const note of data.notes) addNote(note);
+    $('older').hidden = !data.hasMore || oldest === 1; $('empty').hidden = seen.size > 0; $('add').disabled = false;
+    $('world-label').textContent = data.world === 'sandbox' ? 'Песочница · тестовые записки' : 'Общий сон · стена сообщений';
+    $('connection').textContent = ''; if (!source) connect();
+  } catch { $('connection').textContent = 'Не удалось загрузить записки. Пробуем ещё раз…'; if (!older) setTimeout(() => load(), 3000); }
+  finally { $('older').disabled = false; }
+}
+function connect() {
+  source = new EventSource('/api/notes/events?after=' + Math.max(0, ...seen));
+  source.onmessage = event => { try { addNote(JSON.parse(event.data), true); } catch {} };
+  source.onopen = () => { $('connection').textContent = ''; };
+  source.onerror = () => { $('connection').textContent = 'Восстанавливаем связь со стеной…'; };
+}
+$('add').onclick = () => { $('compose').showModal(); updateTimer(); $('message').focus(); load(); };
+$('close').onclick = () => $('compose').close();
+$('compose').addEventListener('click', event => { if (event.target === $('compose')) { const r = $('compose').getBoundingClientRect(); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) $('compose').close(); } });
+$('older').onclick = () => load(true);
+$('message').oninput = () => { requestId = null; try { sessionStorage.setItem(draftKey, $('message').value); sessionStorage.removeItem(requestKey); } catch {} $('send-status').textContent = ''; updateTimer(); };
+$('note-form').onsubmit = async event => {
+  event.preventDefault(); if ($('send').disabled) return;
+  if ($('message').value.trim().split('\n').length > 8) { $('send-status').textContent = 'Оставь не больше 8 строк, чтобы записка поместилась на листике.'; return; }
+  sending = true; updateTimer(); $('send-status').textContent = 'Приклеиваем…';
+  requestId ||= crypto.randomUUID(); try { sessionStorage.setItem(requestKey, requestId); } catch {}
+  try {
+    const res = await fetch('/api/notes', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestId,text:$('message').value}),signal:AbortSignal.timeout(15000)});
+    const data = await res.json(); updateState(data.state);
+    if (res.status === 429) { $('send-status').textContent = 'Немного подожди — записка сохранена в черновике.'; return; }
+    if (!res.ok) { $('send-status').textContent = res.status === 400 ? 'Записка должна содержать от 1 до 240 знаков и не больше 8 строк.' : 'Пока не получилось отправить. Попробуй ещё раз.'; return; }
+    addNote(data.note, true); $('message').value = ''; requestId = null;
+    try { sessionStorage.removeItem(draftKey); sessionStorage.removeItem(requestKey); } catch {}
+    $('send-status').textContent = ''; $('compose').close(); $('connection').textContent = 'Твоя записка уже на стене.'; window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+  } catch { $('send-status').textContent = 'Связь прервалась. Нажми отправку ещё раз — записка не продублируется.'; }
+  finally { sending = false; updateTimer(); }
+};
+window.addEventListener('pagehide', () => { source?.close(); source = null; });
+window.addEventListener('pageshow', event => { if (event.persisted) load(); });
+setInterval(updateTimer, 1000); updateTimer(); load();

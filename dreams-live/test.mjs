@@ -1,3 +1,5 @@
+import { NotesStore, NOTE_RESET } from './notes.mjs';
+import { randomUUID } from 'node:crypto';
 import { historyAt } from './public/history.js';
 import { fadingWeights, retirementOpacity, retireOverflow } from './public/fading.js';
 import { test } from 'node:test';
@@ -432,4 +434,57 @@ test('guest seeking rebuilds visible past ink with the recorded fade clock and e
   assert.deepEqual(later.events.map(e=>e.session),['fresh','fresh']);
   assert.equal(historyAt(events,2000).events.filter(e=>e.type==='points').length,2);
   assert.equal(events.length,6,'seeking never modifies the event journal');
+});
+
+
+test('notes cooldown grows from one to ten minutes, survives restart, and resets after an hour', () => {
+  const dir = mkdtempSync(path.join(tmpdir(),'dreams-notes-')); let now = 100000;
+  const file = path.join(dir,'notes.jsonl'); let store = new NotesStore(file,{now:()=>now});
+  const send = () => store.submit('device-a',{requestId:randomUUID(),text:'Доброй ночи'});
+  try {
+    for (let i=1;i<=12;i++) {
+      const result=send(); assert.equal(result.status,201); assert.equal(result.state.retryAt-now,Math.min(10,i)*60000);
+      assert.equal(send().status,429);
+      store=new NotesStore(file,{now:()=>now}); assert.equal(store.state('device-a').retryAt,result.state.retryAt);
+      now=result.state.retryAt;
+    }
+    now+=NOTE_RESET; const reset=send(); assert.equal(reset.state.retryAt-now,60000);
+    assert.equal(store.submit('device-b',{requestId:randomUUID(),text:'У каждого своя пауза'}).status,201);
+  } finally {rmSync(dir,{recursive:true,force:true});}
+});
+
+test('notes retries are idempotent, validate text, paginate, and never publish device identifiers', () => {
+  const dir=mkdtempSync(path.join(tmpdir(),'dreams-notes-'));const store=new NotesStore(path.join(dir,'notes.jsonl'),{testMode:true});
+  try {
+    const requestId=randomUUID(),body={requestId,text:'<script>hello</script>'};
+    const first=store.submit('private-device',body),again=store.submit('private-device',body);
+    assert.equal(first.note.id,again.note.id);assert.equal(again.duplicate,true);assert.equal(store.notes.length,1);
+    assert.equal(first.note.text,body.text);assert.equal('device' in first.note,false);assert.equal('requestId' in first.note,false);
+    for(const text of ['', ' '.repeat(10),'x'.repeat(241),Array(10).fill('строка').join('\n')])assert.equal(store.submit('private-device',{requestId:randomUUID(),text}).status,400);
+    for(let i=0;i<105;i++)store.submit('private-device',{requestId:randomUUID(),text:'Записка '+i});
+    const recent=store.page();assert.equal(recent.notes.length,100);assert.equal(recent.hasMore,true);
+    const old=store.page(recent.notes[0].id);assert.equal(old.notes.length,6);assert.equal(old.hasMore,false);
+    assert.equal(new Set([...old.notes,...recent.notes].map(n=>n.id)).size,106);
+  } finally {rmSync(dir,{recursive:true,force:true});}
+});
+
+test('notes API shares posts through SSE, enforces per-browser cooldown and keeps drawing history separate',async()=>{
+  const dataDir=mkdtempSync(path.join(tmpdir(),'dreams-notes-api-'));let server=createDreams({dataDir,world:'event',testMode:false});
+  const start=async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));return `http://127.0.0.1:${server.address().port}`;};
+  const stop=async()=>{server.closeAllConnections();await new Promise(r=>server.close(r));};
+  try {
+    let base=await start();const initial=await fetch(base+'/api/notes');const cookie=initial.headers.get('set-cookie').split(';')[0];
+    assert.equal((await initial.json()).notes.length,0);
+    const body={requestId:randomUUID(),text:'Встречаемся у общего сна'};
+    const post=()=>fetch(base+'/api/notes',{method:'POST',headers:{'Content-Type':'application/json',Cookie:cookie},body:JSON.stringify(body)});
+    assert.equal((await post()).status,201);assert.equal((await post()).status,200);
+    const blocked=await fetch(base+'/api/notes',{method:'POST',headers:{'Content-Type':'application/json',Cookie:cookie},body:JSON.stringify({requestId:randomUUID(),text:'Ещё одна'})});assert.equal(blocked.status,429);
+    assert.equal((await fetch(base+'/api/notes',{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://other.test'},body:JSON.stringify(body)})).status,403);
+    const abort=new AbortController();const stream=await fetch(base+'/api/notes/events',{signal:abort.signal});
+    const reader=stream.body.getReader();const chunk=new TextDecoder().decode((await reader.read()).value);assert.ok(chunk.includes(body.text));assert.ok(!chunk.includes(cookie.split('=')[1]));abort.abort();
+    assert.equal((await (await fetch(base+'/api/history')).json()).events.length,0,'notes never enter the drawing replay');
+    await stop();server=createDreams({dataDir,world:'event',testMode:false});base=await start();
+    const restored=await(await fetch(base+'/api/notes',{headers:{Cookie:cookie}})).json();assert.equal(restored.notes.length,1);assert.ok(restored.state.retryAt>restored.state.serverTime);
+    assert.equal((await fetch(base+'/notes')).status,200);assert.equal((await fetch(base+'/notes.js')).status,200);
+  } finally {await stop();rmSync(dataDir,{recursive:true,force:true});}
 });
