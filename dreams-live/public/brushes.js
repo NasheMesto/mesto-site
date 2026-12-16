@@ -1,6 +1,11 @@
 // Seeded geometry shared by live drawing and replay.
 export function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t ^= t + Math.imul(t ^ t >>> 7, 61 | t); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 const smooth = value => { const x = Math.max(0, Math.min(1, value)); return x * x * (3 - 2 * x); };
+export function colorHue(color) {
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16));
+  const high = Math.max(r, g, b), delta = high - Math.min(r, g, b);
+  return !delta ? 0 : high === r ? ((g - b) / delta + 6) % 6 * 60 : high === g ? ((b - r) / delta + 2) * 60 : ((r - g) / delta + 4) * 60;
+}
 export function taper(stroke, at) {
   const ramp = Math.min(75 * (stroke.scale || 1), Math.max(12 * (stroke.scale || 1), stroke.length * .38));
   return .06 + .94 * smooth(at / ramp) * smooth((stroke.length - at) / ramp);
@@ -23,7 +28,9 @@ function unscaledStep(stroke, aura, x, y, previous, at, time) {
   const angle = Math.atan2(y - previous[1], x - previous[0]);
   const wave = .5 + .5 * Math.sin(at / 63 + stroke.phase) * Math.sin(at / 117 + stroke.phase2);
   const base = { stroke, at, anchorX: x, anchorY: y, color: aura.color, born: time, frost: aura.brush === 'frost' };
-  const result = [{ ...base, type: 'line', x, y, px: previous[0], py: previous[1], width: aura.brush === 'lightning' ? .9 : .55, opacity: aura.brush === 'lightning' ? .27 : aura.brush === 'frost' ? .045 : .018 }];
+  const stem = ['lightning', 'neon'].includes(aura.brush);
+  const result = [{ ...base, type: 'line', x, y, px: previous[0], py: previous[1], width: stem ? .9 : .55, opacity: stem ? .27 : aura.brush === 'frost' ? .045 : .018 }];
+  if (aura.brush === 'neon') Object.assign(result[0], { neon: true, hue: colorHue(aura.color) + at / 3, width: .65 + wave ** 1.4 * 3.8, opacity: .58 });
   const add = m => result.push({ ...base, spread: true, ...m });
   if (aura.brush === 'lightning' && random() < .27 + wave * .25) {
     const side = random() < .5 ? -1 : 1, heading = angle + side * (.5 + random() * 1.3);
@@ -56,14 +63,11 @@ function unscaledStep(stroke, aura, x, y, previous, at, time) {
       const u = r * Math.sin(a), v = side * (radius - r * Math.cos(a));
       points.push([sx + Math.cos(heading) * u - Math.sin(heading) * v, sy + Math.sin(heading) * u + Math.cos(heading) * v]);
     }
-    const [red, green, blue] = [1, 3, 5].map(i => parseInt(aura.color.slice(i, i + 2), 16));
-    const high = Math.max(red, green, blue), delta = high - Math.min(red, green, blue);
-    const hue = !delta ? 0 : high === red ? ((green - blue) / delta + 6) % 6 * 60 : high === green ? ((blue - red) / delta + 2) * 60 : ((red - green) / delta + 4) * 60;
+    const hue = colorHue(aura.color);
     add({ type: 'curl', x, y, points, hue: hue + (random() - .5) * 70, width: .55 + random() * .8, opacity: .65, grow: 500 + random() * 1200 });
   } else if (['cloud', 'liquid', 'fire'].includes(aura.brush)) {
     // Sparse cached motifs, with deterministic variation for live and replay.
-    result[0].opacity = aura.brush === 'liquid' ? .19 : 0;
-    if (aura.brush === 'liquid') result[0].width = 1.1;
+    result[0].opacity = 0;
     const chance = { cloud: .26, liquid: .32, fire: .38 }[aura.brush];
     if (random() < chance) {
       const offset = (random() - .5) * (aura.brush === 'cloud' ? 25 : 12);

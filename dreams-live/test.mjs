@@ -204,8 +204,11 @@ test('new branches start at the hand path, and star clusters alternate with spar
   const stars = generate('dust').filter(m => m.type === 'star');
   const counts = new Map(); for (const m of stars) counts.set(m.at, (counts.get(m.at) || 0) + 1);
   assert.ok(Math.max(...counts.values()) >= 4); assert.ok(counts.size < 150);
-  for (const brush of ['cloud', 'fire', 'dust']) assert.ok(generate(brush).filter(m => !m.spread).every(m => m.opacity <= .025));
-  for (const brush of ['liquid', 'lightning']) assert.ok(generate(brush).filter(m => !m.spread).every(m => m.opacity >= .15));
+  for (const brush of ['cloud', 'fire', 'dust', 'liquid']) assert.ok(generate(brush).filter(m => !m.spread).every(m => m.opacity <= .025));
+  for (const brush of ['lightning', 'neon']) assert.ok(generate(brush).filter(m => !m.spread).every(m => m.opacity >= .15));
+  const neonStems = generate('neon').filter(m => !m.spread);
+  assert.ok(neonStems.every(m => m.neon));
+  assert.ok(Math.max(...neonStems.map(m => m.width)) > Math.min(...neonStems.map(m => m.width)) * 3);
 });
 
 test('brushes taper at both ends and keep seeded, sparse, varied decoration', () => {

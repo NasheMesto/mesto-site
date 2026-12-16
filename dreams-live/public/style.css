@@ -16,3 +16,55 @@ main a,main canvas,main img{-webkit-user-drag:none}
 input,textarea,[contenteditable="true"]{-webkit-user-select:text;user-select:text}
 #rest-panel{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 0 4px}#rest-panel strong{font-weight:400;color:#e7daf8}#rest-countdown{font-size:13px;margin:5px 0;color:#b7a9c7}#rest-start{padding:10px 16px;font-size:14px}body.wall #rest-panel{display:none}@media(max-width:550px){#rest-panel{align-items:flex-start;flex-wrap:wrap}}
 #next-color{border-style:dashed;color:#e6c9ff}
+
+/* Fit the square and its controls together inside the available screen. */
+main{--canvas-size:min(calc(100vw - 336px),calc(100svh - 96px));max-width:none;padding:0 24px 20px}
+header{height:64px;max-width:calc(var(--canvas-size) + 288px);margin:auto}
+.workspace{display:grid;grid-template-columns:260px var(--canvas-size);gap:28px;justify-content:center;align-items:start}
+.workspace>.stage{grid-column:2;grid-row:1;width:var(--canvas-size)}
+.control-panel{grid-column:1;grid-row:1;display:flex;flex-direction:column;max-height:calc(100svh - 88px);overflow-y:auto;min-width:0}
+.control-panel footer{order:-1;display:block;min-height:0;margin:0 0 18px}
+.control-panel footer .eyebrow{font-size:10px;letter-spacing:.12em}
+.control-panel footer p{font-size:18px;line-height:1.35;margin:8px 0 0}
+#zoom-controls{padding:0;gap:14px;align-items:flex-start}
+.zoom-actions,.aura-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap;width:100%}
+#zoom-controls button{font-size:13px;padding:8px 11px}
+.aura-actions button{flex:1;white-space:nowrap}
+.control-instructions{width:100%;margin-top:6px}
+.control-instructions strong{font-size:11px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:#e3d9ef}
+.control-instructions .zoom-hint{display:block;white-space:pre-line;margin:10px 0 0;font-size:12px;line-height:1.65;color:#b9aec8}
+.workspace #discover{bottom:24px}
+.intro{padding:18px}
+.intro h1{font-size:clamp(30px,calc(var(--canvas-size) * .1),64px);margin:18px 0 10px}
+.intro p{font-size:clamp(12px,calc(var(--canvas-size) * .027),16px);line-height:1.5;margin:8px 0}
+.intro .eyebrow{font-size:10px}
+#start{padding:12px 18px;font-size:14px;margin-top:12px}
+#message:empty{display:none}
+body.wall .workspace,body.replay .workspace{display:block}
+body.wall .control-panel,body.replay .control-panel{display:none}
+body.wall .workspace>.stage{width:min(100vw,100svh)}
+body.replay main{padding:0}
+body.replay header{display:none}
+body.replay .workspace>.stage{width:min(100vw,calc(100svh - 90px));margin:auto}
+@media(max-width:759px){
+  main{--canvas-size:min(calc(100vw - 24px),max(160px,calc(100svh - 340px)));padding:0 12px 16px}
+  header{height:56px;max-width:600px}
+  .workspace{display:flex;flex-direction:column;gap:12px;align-items:center}
+  .control-panel{max-height:none;overflow:visible;width:min(100%,600px)}
+  .control-panel footer{margin-bottom:10px}
+  .control-panel footer p{font-size:16px;margin-top:4px}
+  #zoom-controls{gap:8px}
+  .zoom-actions,.aura-actions{width:auto}
+  .control-instructions{margin-top:4px}
+  .control-instructions .zoom-hint{margin-top:6px;font-size:11px;line-height:1.5}
+}
+@media(min-width:760px) and (max-height:520px){
+  header{height:48px}
+  main{--canvas-size:min(calc(100vw - 336px),calc(100svh - 68px))}
+  .control-panel{max-height:calc(100svh - 60px)}
+  .control-panel footer{margin-bottom:10px}
+  .control-panel footer p{font-size:15px}
+  #zoom-controls{gap:8px}
+  #zoom-controls button{padding:6px 9px;font-size:12px}
+  .control-instructions .zoom-hint{font-size:11px;line-height:1.45;margin-top:6px}
+}

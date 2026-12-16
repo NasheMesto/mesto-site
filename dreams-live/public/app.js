@@ -1,10 +1,11 @@
-import { beginStroke, brushStep, taper, rng } from './brushes.js';
+import { beginStroke, brushStep, taper, rng, colorHue } from './brushes.js';
 import { createView, setView, worldPoint, MAX_ZOOM } from './view.js';
 import { createDelivery } from './delivery.js';
 const $ = id => document.getElementById(id);
 const canvas = $('canvas'), ctx = canvas.getContext('2d', { alpha: false });
 const wall = location.pathname === '/wall', replay = location.pathname === '/replay';
 document.body.classList.toggle('wall', wall);
+document.body.classList.toggle('replay', replay);
 $('draw-own').hidden = !wall;
 $('intro').hidden = wall || replay; $('wall-controls').hidden = !wall; $('replay-controls').hidden = !replay;
 const W = 1080, people = new Map(), marks = [];
@@ -145,18 +146,22 @@ function paintClock(now) {
   }
   ctx.drawImage(clockFace, 0, 0);
 }
-const prismSprite = document.createElement('canvas'); prismSprite.width = 144; prismSprite.height = 80;
-const prismCtx = prismSprite.getContext('2d'); prismCtx.translate(72, 40);
-const spectrum = prismCtx.createLinearGradient(-64, 0, 64, 0);
-for (const [stop, color] of [[0, '#ffabc8'], [.2, '#ffd3a4'], [.38, '#fff3c4'], [.55, '#b8f1df'], [.72, '#b5d6ff'], [1, '#e3b5ff']]) spectrum.addColorStop(stop, color);
-prismCtx.fillStyle = spectrum; prismCtx.beginPath(); prismCtx.moveTo(-64, 0); prismCtx.lineTo(-9.6, -11.52); prismCtx.lineTo(64, 0); prismCtx.lineTo(9.6, 11.52); prismCtx.closePath();
-prismCtx.globalAlpha = .32; prismCtx.filter = 'blur(3px)'; prismCtx.fill(); prismCtx.filter = 'none'; prismCtx.globalAlpha = 1; prismCtx.fill();
-prismCtx.globalAlpha = .64; prismCtx.strokeStyle = '#fff6f2'; prismCtx.lineWidth = .8; prismCtx.beginPath(); prismCtx.moveTo(-15.36, 0); prismCtx.lineTo(15.36, 0); prismCtx.moveTo(0, -25.6); prismCtx.lineTo(0, 25.6); prismCtx.stroke();
 const prismColors = new Map();
 function coloredPrism(color) {
   if (prismColors.has(color)) return prismColors.get(color);
   const image = document.createElement('canvas'); image.width = 144; image.height = 80;
-  const p = image.getContext('2d'); p.drawImage(prismSprite, 0, 0); p.globalCompositeOperation = 'source-atop'; p.globalAlpha = .4; p.fillStyle = color; p.fillRect(0, 0, 144, 80);
+  const p = image.getContext('2d'); p.translate(72, 40);
+  // Both edge hues move together; the central facets always stay white.
+  const hue = colorHue(color) + 60, edge = (offset, light = 68) => `hsl(${hue + offset} 92% ${light}%)`;
+  const spectrum = p.createLinearGradient(-64, 0, 64, 0);
+  for (const [stop, tint] of [[0, edge(0)], [.2, edge(0, 85)], [.4, '#fff'], [.6, '#fff'], [.8, edge(90, 85)], [1, edge(90)]]) spectrum.addColorStop(stop, tint);
+  p.beginPath(); p.moveTo(-64, 0); p.lineTo(-9.6, -11.52); p.lineTo(64, 0); p.lineTo(9.6, 11.52); p.closePath();
+  p.fillStyle = spectrum; p.globalAlpha = .32; p.filter = 'blur(3px)'; p.fill(); p.filter = 'none'; p.globalAlpha = 1; p.fill();
+  p.save(); p.clip();
+  const facets = p.createLinearGradient(0, -11.52, 0, 11.52);
+  facets.addColorStop(0, edge(0)); facets.addColorStop(.38, 'rgba(255,255,255,0)'); facets.addColorStop(.62, 'rgba(255,255,255,0)'); facets.addColorStop(1, edge(90));
+  p.fillStyle = facets; p.fillRect(-64, -12, 128, 24); p.restore();
+  p.strokeStyle = '#fff'; p.globalAlpha = .82; p.lineWidth = .8; p.beginPath(); p.moveTo(-23, 0); p.lineTo(23, 0); p.moveTo(0, -25.6); p.lineTo(0, 25.6); p.stroke();
   prismColors.set(color, image); return image;
 }
 const flowerSprites = new Map();
@@ -238,15 +243,20 @@ function render() {
     const fade = Math.max(0, 1 - age / 600000);
     if (fade <= 0) continue;
     const edge = taper(m.stroke, m.at);
-    ctx.globalCompositeOperation = ['cloud', 'fire', 'liquid'].includes(m.type) ? 'source-over' : 'lighter';
+    ctx.globalCompositeOperation = m.neon || ['cloud', 'fire', 'liquid'].includes(m.type) ? 'source-over' : 'lighter';
     ctx.globalAlpha = fade * (m.opacity ?? 1) * (.25 + .75 * edge);
     const spread = m.spread ? edge : 1;
     const mx = m.anchorX + (m.x - m.anchorX) * spread, my = m.anchorY + (m.y - m.anchorY) * spread;
     if (m.type === 'line') {
       const grow = Math.min(1, age / (m.grow || 1));
       const px = m.anchorX + (m.px - m.anchorX) * spread, py = m.anchorY + (m.py - m.anchorY) * spread;
-      ctx.strokeStyle = m.color; ctx.lineWidth = m.width * (.4 + .6 * edge); ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + (mx - px) * grow, py + (my - py) * grow);
-      if (m.electric) { const alpha = ctx.globalAlpha; ctx.globalAlpha *= .12; ctx.lineWidth *= 5; ctx.stroke(); ctx.globalAlpha = alpha; ctx.lineWidth = m.width * (.4 + .6 * edge); }
+      ctx.strokeStyle = m.neon ? `hsl(${m.hue} 92% 76%)` : m.color; ctx.lineWidth = m.width * (.4 + .6 * edge); ctx.lineCap = m.neon ? 'butt' : 'round'; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + (mx - px) * grow, py + (my - py) * grow);
+      if (m.electric || m.neon) {
+        const alpha = ctx.globalAlpha, width = ctx.lineWidth;
+        ctx.globalAlpha = alpha * .09; ctx.lineWidth = width * 5; ctx.stroke();
+        if (m.neon) { ctx.globalAlpha = alpha * .17; ctx.lineWidth = width * 2.3; ctx.stroke(); }
+        ctx.globalAlpha = alpha; ctx.lineWidth = width;
+      }
       ctx.stroke();
     } else if (m.type === 'curl') {
       if (age >= m.grow) {
@@ -310,8 +320,10 @@ function render() {
     ctx.fillStyle = p.aura.color; ctx.textAlign = 'left'; ctx.fillText(p.aura.name, lx + 12, ly);
   }
   ctx.restore();
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.textAlign = 'center'; ctx.font = '18px system-ui'; ctx.fillStyle = '#b9a5d2'; ctx.fillText(world === 'sandbox' ? 'D R E A M S · П Е С О Ч Н И Ц А' : 'D R E A M S', W / 2, W - 38);
   if (world === 'sandbox' && wall) { ctx.font = '16px system-ui'; ctx.fillStyle = '#e5c8ff'; ctx.fillText('ТЕСТ · НЕ ЗАПИСЬ ИВЕНТА', W / 2, 36); }
+  ctx.restore();
   ctx.restore();
   if (session) {
     if (!hintShown && Date.now() >= hintAt) {
@@ -345,7 +357,7 @@ function activate(data, serverTime, keepView = false) {
   $('intro').hidden = true; $('discover').hidden = true; $('message').textContent = '';
   $('aura').textContent = data.aura.name; $('aura').style.color = data.aura.color;
   $('hint').textContent = 'РИСУЙ СВОЕЙ АУРОЙ · ЭТО ТВОЙ УГОЛОК СНА';
-  $('navigation-help').textContent = finePointer ? 'Левая кнопка — кисть · пробел + тащить — перемещение · колесо — зум' : 'Один палец — кисть · два — перемещение и зум. В режиме «Рука» двигай одним пальцем.';
+  $('navigation-help').textContent = drawingHelp();
 }
 function finish() {
   if (!session) return;
@@ -455,9 +467,12 @@ function setHandMode(value) {
 $('tool-draw').onclick = () => setHandMode(false);
 $('tool-pan').onclick = () => setHandMode(true);
 const finePointer = window.matchMedia('(pointer: fine)').matches;
-$('navigation-help').textContent = finePointer
-  ? 'Левая кнопка — кисть · пробел + тащить — перемещение · колесо — зум'
-  : 'Один палец — кисть · два — перемещение и зум. В режиме «Рука» двигай одним пальцем.';
+function drawingHelp() {
+  return finePointer
+    ? 'Левая кнопка — рисовать.\nПробел + перетаскивание — двигать холст.\nКолёсико — приблизить или отдалить.\n«Сменить кисть» — другая случайная кисть.\n«Сменить цвет» — случайный цвет.'
+    : 'Один палец — рисовать.\nДва пальца — масштаб и перемещение.\n«Рука» — двигать одним пальцем.\n«Сменить кисть» и «Сменить цвет» — случайный результат.';
+}
+$('navigation-help').textContent = drawingHelp();
 window.addEventListener('keydown', e => {
   if (e.code !== 'Space' || wall || replay || !$('intro').hidden || e.target.closest?.('input,textarea,select,[contenteditable="true"]')) return;
   e.preventDefault(); spaceHeld = true; updateCursor();
