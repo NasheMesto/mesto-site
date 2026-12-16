@@ -1,5 +1,6 @@
+import { notePlacement } from './notes-layout.js';
 const $ = id => document.getElementById(id);
-const seen = new Set(); let retryAt = 0, timeOffset = 0, sending = false, testMode = false, nextMinutes = 1, source, oldest = Infinity;
+const seen = new Set(), cards = new Map(); let retryAt = 0, timeOffset = 0, sending = false, testMode = false, nextMinutes = 1, source, oldest = Infinity;
 const draftKey = 'dreams-note-draft', requestKey = 'dreams-note-request';
 let requestId = null;
 try { $('message').value = sessionStorage.getItem(draftKey) || ''; requestId = sessionStorage.getItem(requestKey); } catch {}
@@ -10,19 +11,38 @@ function updateTimer() {
   const left = Math.max(0, Math.ceil((retryAt - currentTime()) / 1000)), time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
   $('dock-status').textContent = left ? `Следующая через ${time}` : '';
   $('cooldown').textContent = left ? `Новую записку можно будет приклеить через ${time}. Пока можно написать её здесь.` : testMode ? 'Песочница: ожидание между записками отключено.' : `После отправки — пауза ${nextMinutes} мин. До 240 знаков и 8 строк.`;
+  $('message').readOnly = sending;
   $('send').disabled = sending || left > 0 || !$('message').value.trim();
   $('counter').textContent = `${$('message').value.length} / 240`;
+}
+function positionCard(card, note) {
+  const box = $('notes').getBoundingClientRect();
+  const place = notePlacement(note, box.width, box.height);
+  card.style.left = `${place.x}px`; card.style.top = `${place.y}px`;
+  card.style.width = card.style.height = `${place.size}px`; card.style.zIndex = place.z;
+  card.style.setProperty('--tilt', `${place.angle}deg`);
+  card.style.setProperty('--tape-tilt', `${place.tapeAngle}deg`);
+  card.style.setProperty('--paper', place.paper);
+}
+function readNote(note) {
+  $('read-text').textContent = note.text;
+  $('read-time').textContent = clock.format(note.time);
+  $('read-note').showModal();
 }
 function addNote(note, animate = false) {
   if (seen.has(note.id)) return; seen.add(note.id); oldest = Math.min(oldest, note.id);
   const card = document.createElement('article'); card.className = 'note' + (note.text.length > 110 || note.text.split('\n').length > 4 ? ' long' : '') + (animate ? ' new' : ''); card.dataset.id = note.id;
-  card.style.setProperty('--tilt', `${((note.style % 17) - 8) * .35}deg`);
-  card.style.setProperty('--tape-tilt', `${((note.style % 13) - 6)}deg`);
-  card.style.setProperty('--paper', ['#f1edda','#e6e8dc','#efe4d9','#e9e5d9'][note.style % 4]);
+  card.tabIndex = 0; card.setAttribute('role', 'button'); card.setAttribute('aria-label', 'Прочитать записку: ' + note.text.slice(0, 70));
   const text = document.createElement('p'); text.textContent = note.text;
   const time = document.createElement('time'); time.dateTime = new Date(note.time).toISOString(); time.textContent = clock.format(note.time); card.append(text, time);
-  const before = [...$('notes').children].find(item => Number(item.dataset.id) < note.id); $('notes').insertBefore(card, before || null); $('empty').hidden = true;
+  card.onclick = () => readNote(note);
+  card.onkeydown = event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); readNote(note); } };
+  cards.set(note.id, {card, note}); positionCard(card, note); $('notes').append(card); $('empty').hidden = true;
 }
+new ResizeObserver(() => { for (const {card,note} of cards.values()) positionCard(card,note); }).observe($('notes'));
+$('read-close').onclick = () => $('read-note').close();
+$('read-note').addEventListener('click', event => { if (event.target === $('read-note')) { const r=$('read-note').getBoundingClientRect(); if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom) $('read-note').close(); } });
+
 async function load(older = false) {
   $('older').disabled = true;
   try {

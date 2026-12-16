@@ -1,3 +1,4 @@
+import { notePlacement } from './public/notes-layout.js';
 import { NotesStore, NOTE_RESET } from './notes.mjs';
 import { randomUUID } from 'node:crypto';
 import { historyAt } from './public/history.js';
@@ -487,4 +488,19 @@ test('notes API shares posts through SSE, enforces per-browser cooldown and keep
     const restored=await(await fetch(base+'/api/notes',{headers:{Cookie:cookie}})).json();assert.equal(restored.notes.length,1);assert.ok(restored.state.retryAt>restored.state.serverTime);
     assert.equal((await fetch(base+'/notes')).status,200);assert.equal((await fetch(base+'/notes.js')).status,200);
   } finally {await stop();rmSync(dataDir,{recursive:true,force:true});}
+});
+
+
+test('paper pile overlaps, keeps old placement stable and places every new note above older notes',()=>{
+  const notes=Array.from({length:50},(_,i)=>({id:i+1,style:(i*198491317)>>>0}));
+  for(const [width,height] of [[1264,620],[374,694]]){
+    const placements=notes.map(n=>notePlacement(n,width,height));let overlaps=0;
+    for(let i=0;i<placements.length;i++){
+      const a=placements[i];assert.deepEqual(a,notePlacement(notes[i],width,height));assert.equal(a.z,notes[i].id);
+      assert.ok(a.x>=0&&a.y>=0&&a.x+a.size<=width&&a.y+a.size<=height);
+      for(let j=0;j<i;j++){const b=placements[j];if(a.x<b.x+b.size&&a.x+a.size>b.x&&a.y<b.y+b.size&&a.y+a.size>b.y)overlaps++;}
+    }
+    assert.ok(overlaps>60,'notes should form overlapping layers, not separated rows');
+    const old=notePlacement(notes[0],width,height);notePlacement({id:51,style:123},width,height);assert.deepEqual(notePlacement(notes[0],width,height),old);
+  }
 });
