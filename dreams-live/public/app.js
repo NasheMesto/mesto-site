@@ -2,6 +2,7 @@ import { beginStroke, brushStep, taper, rng, prismHues, describeAura } from './b
 import { createView, setView, worldPoint, MAX_ZOOM } from './view.js';
 import { createDelivery } from './delivery.js';
 import { createStrokeSmoother } from './smoothing.js';
+import { fadingWeights, retirementOpacity, retireOverflow } from './fading.js';
 const $ = id => document.getElementById(id);
 const canvas = $('canvas'), screenCtx = canvas.getContext('2d', { alpha: false });
 let ctx = screenCtx;
@@ -73,7 +74,7 @@ const colorCache = new Map();
 const rgb = hex => { if (!colorCache.has(hex)) colorCache.set(hex, [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16))); return colorCache.get(hex); };
 const rgba = (color, alpha) => `rgba(${rgb(color).join(',')},${alpha})`;
 let lastPrune = 0;
-function mark(m) { marks.push(m); if (marks.length > 100000) marks.splice(0, 1000); }
+function mark(m) { marks.push(m); }
 function pointsFor(p, points, t, paintClock = decayAt(t)) {
   const append = (x, y) => {
     const last = p.last, distance = Math.hypot(x - last[0], y - last[1]), start = p.stroke.length;
@@ -136,7 +137,7 @@ function frostOverlay(now) {
     const px = m.anchorX + (m.px - m.anchorX) * spread, py = m.anchorY + (m.py - m.anchorY) * spread;
     const x = m.anchorX + (m.x - m.anchorX) * spread, y = m.anchorY + (m.y - m.anchorY) * spread;
     const scale = m.scale || 1;
-    maskCtx.globalAlpha = .48 * m.opacity * (1 - faded / INK_LIFETIME) * (.2 + .8 * edge);
+    maskCtx.globalAlpha = .48 * m.opacity * retirementOpacity(m, now) * (1 - faded / INK_LIFETIME) * (.2 + .8 * edge);
     maskCtx.lineWidth = (m.width + 2.2 * scale) * (.3 + .7 * edge);
     maskCtx.beginPath(); maskCtx.moveTo(px, py); maskCtx.lineTo(px + (x - px) * grow, py + (y - py) * grow); maskCtx.stroke(); count++;
   }
@@ -247,39 +248,8 @@ const agingLayers = [1.5, 4].map(blur => {
   return { raw, soft, pen: raw.getContext('2d'), output: soft.getContext('2d'), blur };
 });
 let agingAt = -Infinity, agingView = '';
-function render() {
-  if (document.hidden && !recording) { requestAnimationFrame(render); return; }
-  const frameStarted = perfEnabled ? performance.now() : 0;
-  const now = replayClock ?? Date.now() + timeOffset; clock = now;
-  if (now < lastPrune || now - lastPrune > 2000) {
-    // Completed replay can be restarted from its journal; live history stays on disk.
-    let kept = 0;
-    for (const m of marks) if (fadeAge(m, now) < INK_LIFETIME) marks[kept++] = m;
-    marks.length = kept; lastPrune = now;
-  }
-  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.fillStyle = '#0c0e18'; ctx.fillRect(0, 0, W, W);
-  ctx.save(); ctx.setTransform(view.zoom, 0, 0, view.zoom, -view.x * view.zoom, -view.y * view.zoom);
-  ctx.fillStyle = mist; ctx.fillRect(0, 0, W, W);
-  paintClock(now);
-  ctx.globalCompositeOperation = 'lighter';
-  const cameraKey = `${view.x}:${view.y}:${view.zoom}`;
-  const refreshAging = now < agingAt || now - agingAt >= 100 || cameraKey !== agingView;
-  if (refreshAging) {
-    agingAt = now; agingView = cameraKey;
-    for (const layer of agingLayers) {
-      layer.pen.setTransform(1, 0, 0, 1, 0, 0); layer.pen.clearRect(0, 0, W / 2, W / 2);
-      layer.pen.setTransform(view.zoom / 2, 0, 0, view.zoom / 2, -view.x * view.zoom / 2, -view.y * view.zoom / 2);
-    }
-  }
-  for (const m of marks) {
-    if (m.opacity === 0 || !visibleMark(m)) continue;
-    const age = now - m.born;
-    if (age < 0) continue;
-    const fade = Math.max(0, 1 - fadeAge(m, now) / INK_LIFETIME);
-    if (fade <= 0) continue;
-    const agingStage = fade < .3 ? 1 : fade < .65 ? 0 : -1;
-    if (agingStage >= 0 && !refreshAging) continue;
-    ctx = agingStage < 0 ? screenCtx : agingLayers[agingStage].pen;
+function drawMark(m, now, fade) {
+  const age = now - m.born;
     const edge = taper(m.stroke, m.at);
     ctx.globalCompositeOperation = m.neon || ['cloud', 'fire', 'liquid'].includes(m.type) ? 'source-over' : 'lighter';
     ctx.globalAlpha = fade * (m.opacity ?? 1) * (.25 + .75 * edge);
@@ -309,7 +279,7 @@ function render() {
         const alpha = ctx.globalAlpha;
         ctx.globalAlpha = alpha * .1; ctx.lineWidth = m.width * 4; ctx.stroke(m.curlPath);
         ctx.globalAlpha = alpha; ctx.lineWidth = m.width; ctx.stroke(m.curlPath); ctx.restore();
-        continue;
+        return;
       }
       const visible = Math.min(m.points.length - 1, age / m.grow * (m.points.length - 1));
       const alpha = ctx.globalAlpha;
@@ -342,7 +312,44 @@ function render() {
       ctx.save(); ctx.translate(mx, my); ctx.rotate(m.phase + Math.sin(age / 4000) * .1);
       ctx.drawImage(flowerSprite(m.color), -size * 2, -size * 2, size * 4, size * 4); ctx.restore();
     }
+}
+function render() {
+  if (document.hidden && !recording) { requestAnimationFrame(render); return; }
+  const frameStarted = perfEnabled ? performance.now() : 0;
+  const now = replayClock ?? Date.now() + timeOffset; clock = now;
+  retireOverflow(marks, now);
+  if (now < lastPrune || now - lastPrune > 2000) {
+    // Completed replay can be restarted from its journal; live history stays on disk.
+    let kept = 0;
+    for (const m of marks) if (fadeAge(m, now) < INK_LIFETIME && retirementOpacity(m, now) > 0) marks[kept++] = m;
+    marks.length = kept; lastPrune = now;
   }
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.fillStyle = '#0c0e18'; ctx.fillRect(0, 0, W, W);
+  ctx.save(); ctx.setTransform(view.zoom, 0, 0, view.zoom, -view.x * view.zoom, -view.y * view.zoom);
+  ctx.fillStyle = mist; ctx.fillRect(0, 0, W, W);
+  paintClock(now);
+  ctx.globalCompositeOperation = 'lighter';
+  const cameraKey = `${view.x}:${view.y}:${view.zoom}`;
+  const refreshAging = now < agingAt || now - agingAt >= 50 || cameraKey !== agingView;
+  if (refreshAging) {
+    agingAt = now; agingView = cameraKey;
+    for (const layer of agingLayers) {
+      layer.pen.setTransform(1, 0, 0, 1, 0, 0); layer.pen.clearRect(0, 0, W / 2, W / 2);
+      layer.pen.setTransform(view.zoom / 2, 0, 0, view.zoom / 2, -view.x * view.zoom / 2, -view.y * view.zoom / 2);
+    }
+  }
+  for (const m of marks) {
+    if (m.opacity === 0 || !visibleMark(m) || now < m.born) continue;
+    const fade = Math.max(0, 1 - fadeAge(m, now) / INK_LIFETIME) * retirementOpacity(m, now);
+    if (fade <= 0) continue;
+    const weights = fadingWeights(fade);
+    if (weights[0] > 0) { ctx = screenCtx; drawMark(m, now, fade * weights[0]); }
+    if (refreshAging) for (let i = 0; i < agingLayers.length; i++) {
+      if (weights[i + 1] <= 0) continue;
+      ctx = agingLayers[i].pen; drawMark(m, now, fade * weights[i + 1]);
+    }
+  }
+
   ctx = screenCtx;
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   for (const layer of agingLayers) {

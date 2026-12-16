@@ -1,3 +1,4 @@
+import { fadingWeights, retirementOpacity, retireOverflow } from './public/fading.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -395,4 +396,23 @@ test('unlimited mode allows immediate fresh auras without accumulating active sl
     const packet = { token: old.token, seq: 1, points: [[.2, .2, 1, 1 / 24]] };
     assert.equal((await fetch(base + '/api/points', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(packet) })).status, 200);
   } finally { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); rmSync(dataDir, { recursive: true, force: true }); }
+});
+
+
+test('aging crossfades blur layers continuously and retires overflow without deleting a batch', () => {
+  let previous = fadingWeights(1);
+  for (let step = 1; step <= 1000; step++) {
+    const weights = fadingWeights(1 - step / 1000);
+    assert.ok(Math.abs(weights.reduce((a, b) => a + b) - 1) < 1e-10);
+    weights.forEach((weight, i) => assert.ok(Math.abs(weight - previous[i]) < .005));
+    previous = weights;
+  }
+  const marks = Array.from({length: 100001}, () => ({}));
+  retireOverflow(marks, 1000);
+  assert.equal(marks.length, 100001, 'no hard splice of old drawings');
+  assert.equal(retirementOpacity(marks[0], 1000), 1);
+  assert.equal(retirementOpacity(marks[0], 2500), .5);
+  assert.equal(retirementOpacity(marks[0], 4000), 0);
+  assert.equal(retirementOpacity(marks.at(-1), 4000), 1);
+  retireOverflow(marks, 2000); assert.equal(marks[0].retireAt, 1000, 'fade is not restarted every frame');
 });
