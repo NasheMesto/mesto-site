@@ -14,7 +14,7 @@ if (perfEnabled) { perfReport = document.createElement('output'); perfReport.id 
 
 const view = createView(), touches = new Map();
 let startBusy = false;
-let pinch = null, mousePan = null, testMode = false, eventCooldown = 60000, hintShown = false, hintAt = 0, closedAttempt = false;
+let pinch = null, mousePan = null, testMode = false, eventCooldown = 60000, hintShown = false, hintAt = 0, hintHideAt = 0, closedAttempt = false;
 let handMode = false, spaceHeld = false, world = 'unknown';
 $('record').disabled = true;
 const recordLabel = () => world === 'sandbox' ? 'Записать тест' : 'Записать ивент';
@@ -48,7 +48,7 @@ const configReady = bootstrap().then(config => {
   }
 }).catch(() => { $('connection').textContent = 'Не удалось подключиться'; });
 $('zoom-controls').hidden = wall || replay;
-if (window.matchMedia('(pointer: fine)').matches) $('discover').querySelector('p').textContent = 'Прокрути колёсико вниз, чтобы отдалить холст. Можешь продолжить рисунок рядом с другими.';
+if (window.matchMedia('(pointer: fine)').matches) $('discover-gesture').textContent = 'Отдали холст колёсиком.';
 let session = null, deadline = 0, connected = false, clock = Date.now(), timeOffset = 0, replayClock = null;
 let drawing = false, newStroke = true, lastSample = 0, retryAt = 0;
 let savingRetry = false;
@@ -315,8 +315,9 @@ function render() {
   ctx.restore();
   if (session) {
     if (!hintShown && Date.now() >= hintAt) {
-      hintShown = true; $('discover').hidden = false;
+      hintShown = true; hintHideAt = Date.now() + 12000; $('discover').hidden = false;
     }
+    if (hintShown && Date.now() >= hintHideAt) $('discover').hidden = true;
   }
   if (perfEnabled) {
     const stamp = performance.now(); perfFrames++; perfDrawMs += stamp - frameStarted;
@@ -425,8 +426,6 @@ $('start').onclick = startAttempt;
 $('rest-start').onclick = startAttempt;
 $('next-aura').onclick = () => changeTool('brush');
 $('next-color').onclick = () => changeTool('color');
-$('discover-close').onclick = () => { $('discover').hidden = true; };
-$('discover-show').onclick = () => { setView(view, 1); updateZoom(); $('discover').hidden = true; };
 function sample(e, first = false) {
   if (!session || startBusy || Date.now() >= deadline) return;
   if (!first && performance.now() - lastSample < 25) return;
@@ -440,6 +439,7 @@ function screenPoint(e) {
   return [(e.clientX - rect.left) / rect.width * W, (e.clientY - rect.top) / rect.height * W];
 }
 function updateZoom() {
+  if (hintShown) $('discover').hidden = true;
   $('zoom-level').textContent = `${Number(view.zoom.toFixed(1))}×`;
   $('zoom-out').disabled = view.zoom <= 1; $('zoom-in').disabled = view.zoom >= MAX_ZOOM;
   newStroke = true;
