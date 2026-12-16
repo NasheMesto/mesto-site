@@ -31,3 +31,7 @@
 На метку записать URL `https://dreams.nashemesto.com/` обычной записью URL/URI (NDEF). На iPhone: NFC Tools от wakdev → Write → Add a record → URL/URI → указать ссылку → Write → поднести метку. Проверить повторным сканированием с закрытым приложением. Сам чип записывается физически на iPhone; серверная публикация не записывает NFC удалённо.
 
 Инструкция производителя: https://www.wakdev.com/en/knowledge-base/how-to-guides/how-to-write-a-link-url-on-an-nfc-chip.html
+
+## Стена сообщений
+
+16.12.2026 опубликован код `9045e36`: рабочая стена https://dreams.nashemesto.com/notes , тестовая по `/notes` на адресе песочницы. Журнал `/app/data/<world>/notes.jsonl` использует уже подключённый отдельный том каждого приложения; тестовые заметки не копируются в ивент и не входят в events.jsonl. Для реальных пауз нужен `DREAMS_TEST_MODE=0`; в тестовом режиме они отключены.
