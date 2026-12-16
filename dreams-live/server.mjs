@@ -1,3 +1,4 @@
+import { gzip } from 'node:zlib';
 import http from 'node:http';
 import { randomUUID, randomInt } from 'node:crypto';
 import { mkdirSync, readFileSync, appendFileSync, existsSync } from 'node:fs';
@@ -164,7 +165,17 @@ export function createDreams({ testMode = false, world = testMode ? 'sandbox' : 
       req.on('close', () => clients.delete(res));
       return;
     }
-    if (url.pathname === '/api/history') return json(200, { events, auras });
+    if (url.pathname === '/api/history') {
+      if (!/\bgzip\b/.test(req.headers['accept-encoding'] || '')) return json(200, { events, auras });
+      const body = JSON.stringify({ events, auras });
+      gzip(body, { level: 3 }, (error, packed) => {
+        if (res.destroyed) return;
+        if (error) return json(500, { error: 'history_compression' });
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding', 'Cache-Control': 'no-store', 'Content-Length': packed.length });
+        res.end(packed);
+      });
+      return;
+    }
     if (url.pathname === '/api/health') return json(200, { ok: true, world, viewers: clients.size, events: events.length, coverage: field.coverage, fadeRate: field.rate });
     const files = { '/': 'index.html', '/wall': 'index.html', '/replay': 'index.html', '/app.js': 'app.js', '/brushes.js': 'brushes.js', '/view.js': 'view.js', '/delivery.js': 'delivery.js', '/smoothing.js': 'smoothing.js', '/fading.js': 'fading.js', '/history.js': 'history.js', '/style.css': 'style.css' };
     const file = files[url.pathname];

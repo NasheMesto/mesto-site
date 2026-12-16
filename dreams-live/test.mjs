@@ -85,7 +85,10 @@ test('crowded decay clock is shared through SSE and survives a server restart', 
     const headers = { 'Content-Type': 'application/json' };
     const joined = await (await fetch(base + '/api/join', { method: 'POST', headers, body: '{}' })).json();
     assert.equal((await fetch(base + '/api/points', { method: 'POST', headers, body: JSON.stringify({ token: joined.token, seq: 1, points: [[.2, .3, 1], [.3, .4, 2]] }) })).status, 200);
-    const before = await (await fetch(base + '/api/history')).json(), last = before.events.at(-1);
+    const compressedHistory = await fetch(base + '/api/history'); assert.equal(compressedHistory.headers.get('content-encoding'), 'gzip');
+    const before = await compressedHistory.json(), last = before.events.at(-1);
+    const plainHistory = await fetch(base + '/api/history', { headers: { 'Accept-Encoding': 'identity' } });
+    assert.equal(plainHistory.headers.get('content-encoding'), null); assert.deepEqual((await plainHistory.json()).events, before.events);
     assert.equal(last.decayRate, 30); assert.ok(Number.isFinite(last.decayTime)); assert.equal(last.points.at(-1)[2], 2);
     await stop(); base = await start();
     const restored = await (await fetch(base + '/api/config')).json();
