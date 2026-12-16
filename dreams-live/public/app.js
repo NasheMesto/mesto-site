@@ -3,7 +3,8 @@ import { createView, setView, worldPoint, MAX_ZOOM } from './view.js';
 import { createDelivery } from './delivery.js';
 import { createStrokeSmoother } from './smoothing.js';
 const $ = id => document.getElementById(id);
-const canvas = $('canvas'), ctx = canvas.getContext('2d', { alpha: false });
+const canvas = $('canvas'), screenCtx = canvas.getContext('2d', { alpha: false });
+let ctx = screenCtx;
 const wall = location.pathname === '/wall', replay = location.pathname === '/replay';
 document.body.classList.toggle('wall', wall);
 document.body.classList.toggle('replay', replay);
@@ -239,6 +240,13 @@ function auraSprite(type, color, variant) {
   }
   auraSprites.set(key, image); return image;
 }
+// Blur old ink in two cached half-resolution layers, never per particle.
+const agingLayers = [1.5, 4].map(blur => {
+  const raw = document.createElement('canvas'), soft = document.createElement('canvas');
+  raw.width = raw.height = soft.width = soft.height = W / 2;
+  return { raw, soft, pen: raw.getContext('2d'), output: soft.getContext('2d'), blur };
+});
+let agingAt = -Infinity, agingView = '';
 function render() {
   if (document.hidden && !recording) { requestAnimationFrame(render); return; }
   const frameStarted = perfEnabled ? performance.now() : 0;
@@ -254,12 +262,24 @@ function render() {
   ctx.fillStyle = mist; ctx.fillRect(0, 0, W, W);
   paintClock(now);
   ctx.globalCompositeOperation = 'lighter';
+  const cameraKey = `${view.x}:${view.y}:${view.zoom}`;
+  const refreshAging = now < agingAt || now - agingAt >= 100 || cameraKey !== agingView;
+  if (refreshAging) {
+    agingAt = now; agingView = cameraKey;
+    for (const layer of agingLayers) {
+      layer.pen.setTransform(1, 0, 0, 1, 0, 0); layer.pen.clearRect(0, 0, W / 2, W / 2);
+      layer.pen.setTransform(view.zoom / 2, 0, 0, view.zoom / 2, -view.x * view.zoom / 2, -view.y * view.zoom / 2);
+    }
+  }
   for (const m of marks) {
     if (m.opacity === 0 || !visibleMark(m)) continue;
     const age = now - m.born;
     if (age < 0) continue;
     const fade = Math.max(0, 1 - fadeAge(m, now) / INK_LIFETIME);
     if (fade <= 0) continue;
+    const agingStage = fade < .3 ? 1 : fade < .65 ? 0 : -1;
+    if (agingStage >= 0 && !refreshAging) continue;
+    ctx = agingStage < 0 ? screenCtx : agingLayers[agingStage].pen;
     const edge = taper(m.stroke, m.at);
     ctx.globalCompositeOperation = m.neon || ['cloud', 'fire', 'liquid'].includes(m.type) ? 'source-over' : 'lighter';
     ctx.globalAlpha = fade * (m.opacity ?? 1) * (.25 + .75 * edge);
@@ -323,6 +343,16 @@ function render() {
       ctx.drawImage(flowerSprite(m.color), -size * 2, -size * 2, size * 4, size * 4); ctx.restore();
     }
   }
+  ctx = screenCtx;
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  for (const layer of agingLayers) {
+    if (refreshAging) {
+      layer.output.clearRect(0, 0, W / 2, W / 2);
+      layer.output.filter = `blur(${layer.blur}px)`; layer.output.drawImage(layer.raw, 0, 0); layer.output.filter = 'none';
+    }
+    ctx.drawImage(layer.soft, 0, 0, W, W);
+  }
+  ctx.restore();
   frostOverlay(now);
   ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);

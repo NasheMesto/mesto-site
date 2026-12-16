@@ -40,18 +40,29 @@ test('lightweight smoothing reduces alternating jitter, preserves endpoints and 
   }
 });
 
-test('coverage is spatial, and more than half the field ages old ink 50 percent faster', () => {
+test('crowded ink clears quickly, preserves fresh ink and stops with room to draw', () => {
   const sparse = new InkField({ time: 0, clock: 0 });
   for (let i = 0; i < 100; i++) sparse.paint(`same-${i}`, [[.4, .4, 1], [.45, .4, 2]], 'neon', 0);
   assert.equal(sparse.advance(1000).rate, 1); assert.ok(sparse.coverage < .05, 'overlapping marks are not counted as new screen area');
   const full = new InkField({ time: 0, clock: 0 });
   for (let row = 0; row <= 40; row++) full.paint(`row-${row}`, [[0, row / 40, 1], [1, row / 40, 2]], 'cloud', 0);
-  assert.ok(full.advance(1000).coverage > .5); assert.equal(full.rate, 1.5);
-  full.advance(1100); full.paint('fresh', [[.5, .5, 1], [.51, .5, 2]], 'neon');
-  const oldClock = full.clock; full.advance(2100); assert.equal(full.clock - oldClock, 1500);
-  full.advance(401000);
+  assert.ok(full.advance(1000).coverage > .7); assert.equal(full.rate, 30);
+  full.advance(19000); full.paint('fresh', [[.5, .5, 1], [.51, .5, 2]], 'neon');
+  const oldClock = full.clock; full.advance(20000); assert.equal(full.clock - oldClock, 30000);
+  full.advance(21000);
   assert.ok(full.clock > INK_LIFETIME); assert.equal(full.rate, 1); assert.ok(full.coverage < .05);
   assert.ok([...full.cells].some(expiry => expiry > full.clock), 'newer ink survives when older ink disappears');
+});
+
+
+test('clearing keeps going near its trigger and stops after 35 percent background is free', () => {
+  const field = new InkField({ time: 0, clock: 0 });
+  const occupy = fraction => { field.cells.fill(0); field.cells.fill(INK_LIFETIME, 0, Math.round(field.cells.length * fraction)); };
+  occupy(.69); assert.equal(field.advance(1000).rate, 1);
+  occupy(.75); assert.equal(field.advance(2000).rate, 30);
+  occupy(.68); assert.equal(field.advance(3000).rate, 30);
+  occupy(.64); assert.equal(field.advance(4000).rate, 1);
+  occupy(.68); assert.equal(field.advance(5000).rate, 1);
 });
 
 test('crowded decay clock is shared through SSE and survives a server restart', async () => {
@@ -64,19 +75,19 @@ test('crowded decay clock is shared through SSE and survives a server restart', 
   const stop = async () => { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); };
   try {
     let base = await start();
-    const config = await (await fetch(base + '/api/config')).json(); assert.equal(config.decay.rate, 1.5); assert.ok(config.decay.coverage > .5);
+    const config = await (await fetch(base + '/api/config')).json(); assert.equal(config.decay.rate, 30); assert.ok(config.decay.coverage > .5);
     const abort = new AbortController(), stream = await fetch(base + '/api/events', { signal: abort.signal });
     const chunk = new TextDecoder().decode((await stream.body.getReader().read()).value);
     const ready = JSON.parse(chunk.match(/event: ready\ndata: ([^\n]+)/)[1]); abort.abort();
-    assert.equal(ready.decay.rate, 1.5);
+    assert.equal(ready.decay.rate, 30);
     const headers = { 'Content-Type': 'application/json' };
     const joined = await (await fetch(base + '/api/join', { method: 'POST', headers, body: '{}' })).json();
     assert.equal((await fetch(base + '/api/points', { method: 'POST', headers, body: JSON.stringify({ token: joined.token, seq: 1, points: [[.2, .3, 1], [.3, .4, 2]] }) })).status, 200);
     const before = await (await fetch(base + '/api/history')).json(), last = before.events.at(-1);
-    assert.equal(last.decayRate, 1.5); assert.ok(Number.isFinite(last.decayTime)); assert.equal(last.points.at(-1)[2], 2);
+    assert.equal(last.decayRate, 30); assert.ok(Number.isFinite(last.decayTime)); assert.equal(last.points.at(-1)[2], 2);
     await stop(); base = await start();
     const restored = await (await fetch(base + '/api/config')).json();
-    assert.equal(restored.decay.rate, 1.5); assert.ok(restored.decay.clock >= last.decayTime); assert.ok(restored.decay.coverage > .5);
+    assert.equal(restored.decay.rate, 30); assert.ok(restored.decay.clock >= last.decayTime); assert.ok(restored.decay.coverage > .5);
   } finally { if (server?.listening) await stop(); rmSync(dataDir, { recursive: true, force: true }); }
 });
 

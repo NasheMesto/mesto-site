@@ -13,8 +13,9 @@ export class InkField {
       this.checked = time; let occupied = 0;
       for (const expiry of this.cells) if (expiry > this.clock) occupied++;
       this.coverage = occupied / this.cells.length;
-      if (this.coverage > .5) this.rate = 1.5;
-      else if (this.coverage < .45) this.rate = 1;
+      // Enter above 70% ink; keep clearing until at least 35% is free.
+      // Ten minutes of ink age pass in twenty seconds during clearing.
+      this.rate = (this.coverage > .7 || (this.rate >= 30 && this.coverage > .65)) ? 30 : 1;
     }
     return this.snapshot();
   }
