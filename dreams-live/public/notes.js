@@ -1,9 +1,36 @@
+import { NOTE_COLORS, NOTE_TEXTURES, NOTE_FONTS, normalizeNoteAppearance, noteAppearance } from './note-appearance.js';
 import { notePlacement } from './notes-layout.js';
 const $ = id => document.getElementById(id);
 const seen = new Set(), cards = new Map(); let retryAt = 0, timeOffset = 0, sending = false, testMode = false, nextMinutes = 1, source, oldest = Infinity;
 const draftKey = 'dreams-note-draft', requestKey = 'dreams-note-request';
 let requestId = null;
 try { $('message').value = sessionStorage.getItem(draftKey) || ''; requestId = sessionStorage.getItem(requestKey); } catch {}
+const appearanceKey = 'dreams-note-appearance';
+let appearance = {color:NOTE_COLORS[Math.floor(Math.random()*NOTE_COLORS.length)].id,texture:'plain',font:'hand'};
+try { appearance=normalizeNoteAppearance(JSON.parse(sessionStorage.getItem(appearanceKey)))||appearance; } catch {}
+function applyAppearance(element, note) {
+  const look=noteAppearance(note);
+  element.dataset.texture=look.texture; element.dataset.font=look.font;
+  element.style.setProperty('--paper',look.paper); element.style.setProperty('--note-font',look.family);
+}
+function previewAppearance() { applyAppearance($('paper-preview'),{appearance}); }
+function rememberAppearance() {
+  if(sending) return;
+  requestId=null;
+  try {sessionStorage.setItem(appearanceKey,JSON.stringify(appearance));sessionStorage.removeItem(requestKey);} catch {}
+  previewAppearance();
+}
+for(const color of NOTE_COLORS) {
+  const label=document.createElement('label'), input=document.createElement('input');
+  input.type='radio';input.name='paper-color';input.value=color.id;input.setAttribute('aria-label',color.label);input.checked=appearance.color===color.id;input.style.setProperty('--swatch',color.paper);
+  input.onchange=()=>{appearance.color=color.id;rememberAppearance();};label.append(input);label.title=color.label;$('paper-colors').append(label);
+}
+for(const [id,options,key] of [['paper-texture',NOTE_TEXTURES,'texture'],['paper-font',NOTE_FONTS,'font']]) {
+  for(const item of options) {const option=document.createElement('option');option.value=item.id;option.textContent=item.label;$(id).append(option);}
+  $(id).value=appearance[key];$(id).onchange=()=>{appearance[key]=$(id).value;rememberAppearance();};
+}
+try {sessionStorage.setItem(appearanceKey,JSON.stringify(appearance));} catch {}
+previewAppearance();
 const currentTime = () => Date.now() + timeOffset;
 const clock = new Intl.DateTimeFormat('ru-RU', {timeZone:'Asia/Bangkok',hour:'2-digit',minute:'2-digit'});
 function updateState(state) { if (!state) return; retryAt = state.retryAt; nextMinutes = state.nextMinutes; timeOffset = state.serverTime - Date.now(); updateTimer(); }
@@ -12,6 +39,7 @@ function updateTimer() {
   $('dock-status').textContent = left ? `Следующая через ${time}` : '';
   $('cooldown').textContent = left ? `Новую записку можно будет приклеить через ${time}. Пока можно написать её здесь.` : testMode ? 'Песочница: ожидание между записками отключено.' : `После отправки — пауза ${nextMinutes} мин. До 240 знаков и 8 строк.`;
   $('message').readOnly = sending;
+  for(const control of document.querySelectorAll('.paper-options input,.paper-options select')) control.disabled=sending;
   $('send').disabled = sending || left > 0 || !$('message').value.trim();
   $('counter').textContent = `${$('message').value.length} / 240`;
 }
@@ -22,9 +50,10 @@ function positionCard(card, note) {
   card.style.width = card.style.height = `${place.size}px`; card.style.zIndex = place.z;
   card.style.setProperty('--tilt', `${place.angle}deg`);
   card.style.setProperty('--tape-tilt', `${place.tapeAngle}deg`);
-  card.style.setProperty('--paper', place.paper);
+  applyAppearance(card,note);
 }
 function readNote(note) {
+  applyAppearance($('read-note'),note);
   $('read-text').textContent = note.text;
   $('read-time').textContent = clock.format(note.time);
   $('read-note').showModal();
@@ -72,7 +101,7 @@ $('note-form').onsubmit = async event => {
   sending = true; updateTimer(); $('send-status').textContent = 'Приклеиваем…';
   requestId ||= crypto.randomUUID(); try { sessionStorage.setItem(requestKey, requestId); } catch {}
   try {
-    const res = await fetch('/api/notes', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestId,text:$('message').value}),signal:AbortSignal.timeout(15000)});
+    const res = await fetch('/api/notes', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestId,text:$('message').value,appearance}),signal:AbortSignal.timeout(15000)});
     const data = await res.json(); updateState(data.state);
     if (res.status === 429) { $('send-status').textContent = 'Немного подожди — записка сохранена в черновике.'; return; }
     if (!res.ok) { $('send-status').textContent = res.status === 400 ? 'Записка должна содержать от 1 до 240 знаков и не больше 8 строк.' : 'Пока не получилось отправить. Попробуй ещё раз.'; return; }

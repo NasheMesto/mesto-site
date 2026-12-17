@@ -1,3 +1,4 @@
+import { normalizeNoteAppearance, noteAppearance } from './public/note-appearance.js';
 import { notePlacement } from './public/notes-layout.js';
 import { NotesStore, NOTE_RESET } from './notes.mjs';
 import { randomUUID } from 'node:crypto';
@@ -503,4 +504,23 @@ test('paper pile overlaps, keeps old placement stable and places every new note 
     assert.ok(overlaps>60,'notes should form overlapping layers, not separated rows');
     const old=notePlacement(notes[0],width,height);notePlacement({id:51,style:123},width,height);assert.deepEqual(notePlacement(notes[0],width,height),old);
   }
+});
+
+
+test('note appearance is whitelisted, persisted, published and does not move existing sheets',()=>{
+  const dir=mkdtempSync(path.join(tmpdir(),'dreams-note-style-'));const file=path.join(dir,'notes.jsonl');
+  try {
+    const store=new NotesStore(file,{testMode:true}),appearance={color:'blue',texture:'grid',font:'type'};
+    const made=store.submit('a',{requestId:randomUUID(),text:'Моя собственная записка',appearance});
+    assert.equal(made.status,201);assert.deepEqual(made.note.appearance,appearance);
+    const restored=new NotesStore(file,{testMode:true});assert.deepEqual(restored.page().notes[0].appearance,appearance);
+    assert.equal(noteAppearance(made.note).paper,'#89c5d6');
+    for(const invalid of [{color:'url(evil)',texture:'grid',font:'type'},{color:'blue',texture:'script',font:'type'},{color:'blue',texture:'grid',font:'https://other'},[],null]) {
+      assert.equal(normalizeNoteAppearance(invalid),null);assert.equal(store.submit('a',{requestId:randomUUID(),text:'Нет',appearance:invalid}).status,400);
+    }
+    const old={id:23,style:17};const original=notePlacement(old,1200,700),custom=notePlacement({...old,appearance},1200,700);
+    for(const key of ['x','y','size','angle','z'])assert.equal(original[key],custom[key]);
+    assert.deepEqual(noteAppearance(old),{color:'auto',texture:'plain',font:'hand',paper:'#b6cd82',family:noteAppearance({appearance:{color:'yellow',texture:'plain',font:'hand'}}).family});
+    assert.equal('appearance' in store.submit('old-client',{requestId:randomUUID(),text:'Без оформления'}).note,false);
+  } finally {rmSync(dir,{recursive:true,force:true});}
 });

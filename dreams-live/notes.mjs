@@ -1,3 +1,4 @@
+import { normalizeNoteAppearance } from './public/note-appearance.js';
 import { randomUUID } from 'node:crypto';
 import { appendFileSync, readFileSync, existsSync } from 'node:fs';
 export const NOTE_LIMIT = 240, NOTE_RESET = 3600000;
@@ -11,7 +12,7 @@ export class NotesStore {
       this.notes.push(note); this.devices.set(note.device, note); this.requests.set(note.device + ':' + note.requestId, note);
     }
   }
-  public(note) { return { id: note.id, text: note.text, time: note.time, style: note.style }; }
+  public(note) { return { id: note.id, text: note.text, time: note.time, style: note.style, ...(note.appearance ? {appearance:note.appearance} : {}) }; }
   state(device) {
     const now = this.now(), last = this.devices.get(device), streak = last && now - last.time < NOTE_RESET ? last.streak : 0;
     const retryAt = !this.testMode && streak ? last.time + Math.min(10, streak) * 60000 : 0;
@@ -29,11 +30,13 @@ export class NotesStore {
     if (typeof body.text !== 'string') return { status: 400, error: 'text' };
     const text = body.text.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim();
     if (!text || text.length > NOTE_LIMIT || text.split('\n').length > 8) return { status: 400, error: 'text', limit: NOTE_LIMIT };
+    const appearance = body.appearance === undefined ? undefined : normalizeNoteAppearance(body.appearance);
+    if (body.appearance !== undefined && !appearance) return { status:400, error:'appearance' };
     const state = this.state(device);
     if (state.retryAt > state.serverTime) return { status: 429, error: 'cooldown', state };
     const last = this.devices.get(device), now = this.now();
     const streak = last && now - last.time < NOTE_RESET ? last.streak + 1 : 1;
-    const note = { id: (this.notes.at(-1)?.id || 0) + 1, requestId: body.requestId, device, text, time: now, streak, style: parseInt(randomUUID().slice(0, 8), 16) };
+    const note = { id: (this.notes.at(-1)?.id || 0) + 1, requestId: body.requestId, device, text, time: now, streak, ...(appearance ? {appearance} : {}), style: parseInt(randomUUID().slice(0, 8), 16) };
     appendFileSync(this.file, JSON.stringify(note) + '\n');
     this.notes.push(note); this.devices.set(device, note); this.requests.set(key, note);
     return { status: 201, note: this.public(note), state: this.state(device), duplicate: false };

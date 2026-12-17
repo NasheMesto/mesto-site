@@ -197,7 +197,7 @@ export function createDreams({ testMode = false, world = testMode ? 'sandbox' : 
       return;
     }
     if (url.pathname === '/api/health') return json(200, { ok: true, world, viewers: clients.size, events: events.length, coverage: field.coverage, fadeRate: field.rate });
-    const files = { '/notes': 'notes.html', '/notes-layout.js': 'notes-layout.js', '/notes.js': 'notes.js', '/notes.css': 'notes.css', '/': 'index.html', '/wall': 'index.html', '/replay': 'index.html', '/app.js': 'app.js', '/brushes.js': 'brushes.js', '/view.js': 'view.js', '/delivery.js': 'delivery.js', '/smoothing.js': 'smoothing.js', '/fading.js': 'fading.js', '/history.js': 'history.js', '/style.css': 'style.css' };
+    const files = { '/notes': 'notes.html', '/note-appearance.js': 'note-appearance.js', '/notes-layout.js': 'notes-layout.js', '/notes.js': 'notes.js', '/notes.css': 'notes.css', '/': 'index.html', '/wall': 'index.html', '/replay': 'index.html', '/app.js': 'app.js', '/brushes.js': 'brushes.js', '/view.js': 'view.js', '/delivery.js': 'delivery.js', '/smoothing.js': 'smoothing.js', '/fading.js': 'fading.js', '/history.js': 'history.js', '/style.css': 'style.css' };
     const file = files[url.pathname];
     if (!file) return json(404, { error: 'not_found' });
     res.writeHead(200, { 'Content-Type': file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
