@@ -10,10 +10,11 @@ let appearance = {color:NOTE_COLORS[Math.floor(Math.random()*NOTE_COLORS.length)
 try { appearance=normalizeNoteAppearance(JSON.parse(sessionStorage.getItem(appearanceKey)))||appearance; } catch {}
 function applyAppearance(element, note) {
   const look=noteAppearance(note);
+  element.dataset.tone=look.color==='black'?'dark':'light';
   element.dataset.texture=look.texture; element.dataset.font=look.font;
   element.style.setProperty('--paper',look.paper); element.style.setProperty('--note-font',look.family);
 }
-function previewAppearance() { for(const sample of document.querySelectorAll('.material-sample')) sample.style.setProperty('--paper',noteAppearance({appearance}).paper); applyAppearance($('paper-preview'),{appearance}); }
+function previewAppearance() { for(const sample of document.querySelectorAll('.material-sample')) {sample.style.setProperty('--paper',noteAppearance({appearance}).paper);sample.dataset.tone=appearance.color==='black'?'dark':'light';}; applyAppearance($('paper-preview'),{appearance}); }
 function rememberAppearance() {
   if(sending) return;
   requestId=null;
