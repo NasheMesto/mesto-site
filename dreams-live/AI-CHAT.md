@@ -93,3 +93,7 @@
 ## 2026-12-17 · NOTES-LINEN-004
 
 Лу заметил видимые швы исходного референса. Built-in image_gen создал новую льняную фактуру public/paper-linen-v2.png. Чтобы полностью исключить стыки плиток, фон каждого листа/preview/read/sample отображается cover + no-repeat, одним цельным изображением. Старый файл сохранён. Prompt: seamless white linen-textured paper, fine irregular orthogonal weave, flat diffuse lighting, no gradients/vignette/folds/objects/text, matching opposite edges. Калька и другие материалы не менялись.
+
+### NOTES-LINEN-004 · опубликовано
+
+Коммит aabc3c6 опубликован в обоих приложениях (Success). В браузере песочницы подтверждены paper-linen-v2.png и no-repeat, переключение на кальку работает. Исходник и точный промпт сохранены в outputs/linen-texture-generation.md; PNG в public/paper-linen-v2.png. Локальная визуальная проверка без швов.
