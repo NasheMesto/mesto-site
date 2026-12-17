@@ -668,3 +668,5 @@ Object.assign(translations,{
 });
 
 Object.assign(translations,{'Твоя':['Yours','ของคุณ']});
+
+Object.assign(translations,{'Домой':['Home','หน้าแรก'],'К началу стены':['Back to the start of the wall','กลับไปจุดเริ่มต้นของกำแพง']});

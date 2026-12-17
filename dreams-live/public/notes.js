@@ -1,6 +1,6 @@
 import { t, getLanguage, systemLanguage } from './i18n.js';
 import { NOTE_COLORS, NOTE_TEXTURES, NOTE_FONTS, normalizeNoteAppearance, noteAppearance } from './note-appearance.js';
-import { BOARD_WIDTH,BOARD_HEIGHT,createNotesBoard,positionPixels } from './notes-board.js';
+import { BOARD_WIDTH,NOTES_HEIGHT,NOTES_TOP,createNotesBoard,positionPixels } from './notes-board.js';
 import { notePlacement } from './notes-layout.js';
 const $ = id => document.getElementById(id);
 const seen = new Set(), cards = new Map(), ownedIds=new Set(), positions=new Map(), pendingMoves=new Map(); let retryAt = 0, timeOffset = 0, sending = false, testMode = false, nextMinutes = 1, source, oldest = Infinity;
@@ -55,7 +55,7 @@ function updateTimer() {
   $('counter').textContent = `${$('message').value.length} / 240`;
 }
 function positionCard(card, note) {
-  const place = notePlacement(note, BOARD_WIDTH, BOARD_HEIGHT);
+  const place = notePlacement(note, BOARD_WIDTH, NOTES_HEIGHT);
   const saved=positions.get(note.id)||note.position;if(saved)Object.assign(place,positionPixels(saved,place.size));
   card.classList.toggle('mine',ownedIds.has(note.id));let badge=card.querySelector('.note-owner');if(ownedIds.has(note.id)){if(!badge){badge=document.createElement('span');badge.className='note-owner';card.append(badge);}badge.textContent=t('Твоя');}else badge?.remove();card.title=ownedIds.has(note.id)?t('Твоя записка — перетащи, чтобы передвинуть'):t('Нажми, чтобы прочитать');
   card.style.left = `${place.x}px`; card.style.top = `${place.y}px`;
@@ -82,7 +82,7 @@ function addNote(note, animate = false) {
   card.onkeydown = event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); readNote(note); } };
   cards.set(note.id, {card, note}); positionCard(card, note); $('notes').append(card); $('empty').hidden = true;
 }
-const board=createNotesBoard({viewport:$('board-viewport'),world:$('notes'),isOwned:id=>ownedIds.has(id),onOpen:id=>{const entry=cards.get(id);if(entry)readNote(entry.note);},onDrop:moveNote});
+const board=createNotesBoard({viewport:$('board-viewport'),world:$('board-world'),isOwned:id=>ownedIds.has(id),onOpen:id=>{const entry=cards.get(id);if(entry)readNote(entry.note);},onDrop:moveNote});
 if(matchMedia('(pointer:fine)').matches)$('board-help').textContent='Свои записки можно двигать. Фон — перемещение доски, колёсико — зум.';
 async function moveNote(id,position){
  const entry=cards.get(id);if(!entry)return;
@@ -140,7 +140,7 @@ $('note-form').onsubmit = async event => {
     if (res.status === 429) { $('send-status').textContent = 'Немного подожди — записка сохранена в черновике.'; return; }
     if(data.queued){$('message').value='';clearImage();requestId=null;try{sessionStorage.removeItem(draftKey);sessionStorage.removeItem(requestKey);}catch{}$('compose').close();$('connection').textContent='Картинка отправлена на проверку организатору.';return;}
     if (!res.ok) { $('send-status').textContent = data.error?.startsWith('image_')||data.error==='format'?'Не удалось проверить картинку. Попробуй позже.':res.status === 400 ? 'Записка должна содержать от 1 до 240 знаков и не больше 8 строк.' : 'Пока не получилось отправить. Попробуй ещё раз.'; return; }
-    ownedIds.add(data.note.id);addNote(data.note, true);const own=cards.get(data.note.id);positionCard(own.card,own.note);board.focus(parseFloat(own.card.style.left)+own.card.offsetWidth/2,parseFloat(own.card.style.top)+own.card.offsetHeight/2); $('message').value = ''; clearImage(); requestId = null;
+    ownedIds.add(data.note.id);addNote(data.note, true);const own=cards.get(data.note.id);positionCard(own.card,own.note);board.focus(parseFloat(own.card.style.left)+own.card.offsetWidth/2,NOTES_TOP+parseFloat(own.card.style.top)+own.card.offsetHeight/2); $('message').value = ''; clearImage(); requestId = null;
     try { sessionStorage.removeItem(draftKey); sessionStorage.removeItem(requestKey); } catch {}
     $('send-status').textContent = ''; $('compose').close(); $('connection').textContent = 'Твоя записка уже на стене.'; window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
   } catch { $('send-status').textContent = 'Связь прервалась. Нажми отправку ещё раз — записка не продублируется.'; }
