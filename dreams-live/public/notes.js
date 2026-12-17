@@ -13,7 +13,7 @@ function applyAppearance(element, note) {
   element.dataset.texture=look.texture; element.dataset.font=look.font;
   element.style.setProperty('--paper',look.paper); element.style.setProperty('--note-font',look.family);
 }
-function previewAppearance() { applyAppearance($('paper-preview'),{appearance}); }
+function previewAppearance() { for(const sample of document.querySelectorAll('.material-sample')) sample.style.setProperty('--paper',noteAppearance({appearance}).paper); applyAppearance($('paper-preview'),{appearance}); }
 function rememberAppearance() {
   if(sending) return;
   requestId=null;
@@ -28,6 +28,13 @@ for(const color of NOTE_COLORS) {
 for(const [id,options,key] of [['paper-texture',NOTE_TEXTURES,'texture'],['paper-font',NOTE_FONTS,'font']]) {
   for(const item of options) {const option=document.createElement('option');option.value=item.id;option.textContent=item.label;$(id).append(option);}
   $(id).value=appearance[key];$(id).onchange=()=>{appearance[key]=$(id).value;rememberAppearance();};
+}
+for(const texture of NOTE_TEXTURES) {
+  const label=document.createElement('label'),input=document.createElement('input'),sample=document.createElement('span'),caption=document.createElement('span');
+  input.type='radio';input.name='paper-material';input.value=texture.id;input.checked=appearance.texture===texture.id;input.setAttribute('aria-label',texture.label);
+  sample.className='material-sample';sample.dataset.texture=texture.id;sample.setAttribute('aria-hidden','true');caption.textContent=texture.label;
+  input.onchange=()=>{appearance.texture=texture.id;$('paper-texture').value=texture.id;rememberAppearance();};
+  label.append(input,sample,caption);$('paper-materials').append(label);
 }
 try {sessionStorage.setItem(appearanceKey,JSON.stringify(appearance));} catch {}
 previewAppearance();
