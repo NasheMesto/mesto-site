@@ -31,7 +31,7 @@ header{padding:18px 24px;z-index:10}main{max-width:1600px;padding:0 8px 20px}.wa
 .paper-options{min-inline-size:0}.paper-colors input{width:27px;height:27px;margin:0}.paper-colors{gap:9px}#compose{overflow-x:hidden}.paper-materials{min-width:0}
 
 /* Linen uses the owner's supplied weave reference. Neutral swatches follow the hue sequence. */
-:is(.note,.paper-preview,.read-note,.material-sample)[data-texture="kraft"]{background-image:url('/paper-linen.png');background-size:182px 182px;background-blend-mode:multiply;box-shadow:2px 5px 10px #31251535,inset 0 0 0 1px #ffffff33}
+:is(.note,.paper-preview,.read-note,.material-sample)[data-texture="kraft"]{background-image:url('/paper-linen-v2.png');background-size:cover;background-position:center;background-repeat:no-repeat;background-blend-mode:multiply;box-shadow:2px 5px 10px #31251535,inset 0 0 0 1px #ffffff33}
 :is(.note,.paper-preview,.read-note,.material-sample)[data-tone="dark"]{color:#faf9f5;background-blend-mode:soft-light;--ink:#faf9f5}
 .paper-preview[data-tone="dark"] textarea{color:#faf9f5;caret-color:white}.paper-preview[data-tone="dark"] textarea::placeholder{color:#faf9f599}
 .note[data-tone="dark"] time,.read-note[data-tone="dark"] h2,.read-note[data-tone="dark"] span,.read-note[data-tone="dark"] .read-close{color:#eeede6}

@@ -79,3 +79,7 @@
 ### NOTES-PALETTE-003 · опубликовано
 
 Коммит 5e7644b опубликован в event и sandbox, обновление завершено успешно. PNG референса отдаётся 200 image/png в обоих мирах. На домене проверены порядок всех 12 цветов, выбор чёрной бумаги и льна, белый текст rgb(250,249,245), консоль без ошибок. Файлы свободны.
+
+## 2026-12-17 · NOTES-LINEN-004
+
+Лу заметил видимые швы исходного референса. Built-in image_gen создал новую льняную фактуру public/paper-linen-v2.png. Чтобы полностью исключить стыки плиток, фон каждого листа/preview/read/sample отображается cover + no-repeat, одним цельным изображением. Старый файл сохранён. Prompt: seamless white linen-textured paper, fine irregular orthogonal weave, flat diffuse lighting, no gradients/vignette/folds/objects/text, matching opposite edges. Калька и другие материалы не менялись.
