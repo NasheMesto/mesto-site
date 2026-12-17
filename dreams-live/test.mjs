@@ -6,7 +6,7 @@ import { historyAt } from './public/history.js';
 import { fadingWeights, retirementOpacity, retireOverflow } from './public/fading.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createDreams, runtimeConfig, liveEvents } from './server.mjs';
@@ -523,4 +523,41 @@ test('note appearance is whitelisted, persisted, published and does not move exi
     assert.deepEqual(noteAppearance(old),{color:'auto',texture:'plain',font:'hand',paper:'#b6cd82',family:noteAppearance({appearance:{color:'yellow',texture:'plain',font:'hand'}}).family});
     assert.equal('appearance' in store.submit('old-client',{requestId:randomUUID(),text:'Без оформления'}).note,false);
   } finally {rmSync(dir,{recursive:true,force:true});}
+});
+
+
+test('English defaults and language formatting preserve note text and numeric values',async()=>{
+ const {t,getLanguage,systemLanguage}=await import('./public/i18n.js');assert.equal(getLanguage(),'en');
+ assert.equal(t('Следующая через 1:23','en'),'Next note in 1:23');assert.equal(t('Рисовать','th'),'วาด');assert.equal(t('Рисовать','ru'),'Рисовать');
+ assert.equal(t('Прочитать записку: Привет','en'),'Read note: Привет');assert.equal(systemLanguage('th-TH'),'th');assert.equal(t('Призма · жёлтый + розовый','en'),'Prism · yellow + pink');
+});
+test('translation is cached across restart, deduplicated and respects the free quota',async()=>{
+ const {NoteTranslations}=await import('./note-translation.mjs');const dir=mkdtempSync(path.join(tmpdir(),'dreams-translate-'));let calls=0;
+ const request=async()=>{calls++;return {ok:true,json:async()=>({responseStatus:200,responseData:{translatedText:'Hello friend'}})};};
+ try{const file=path.join(dir,'translations.jsonl'),store=new NoteTranslations(file,{request});
+ const [a,b]=await Promise.all([store.translate('Привет, друг','en'),store.translate('Привет, друг','en')]);assert.equal(a.text,b.text);assert.equal(calls,1);
+ const restored=new NoteTranslations(file,{request});assert.equal((await restored.translate('Привет, друг','en')).text,'Hello friend');assert.equal(calls,1);
+ assert.equal((await restored.translate('Hello','en')).original,true);await assert.rejects(restored.translate('Hi','../../bad'),/language/);
+ restored.day=new Date().toISOString().slice(0,10);restored.used=4900;await assert.rejects(restored.translate('Привет','th'),/translation_limit/);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+test('image review hides pending images, requires organiser auth and publishes approved originals once',async()=>{
+ const {needsReview}=await import('./image-notes.mjs');
+ const prediction=unsafe=>[{className:'Porn',probability:unsafe?.8:.01},{className:'Hentai',probability:.01},{className:'Sexy',probability:.01},{className:'Neutral',probability:unsafe?.1:.9},{className:'Drawing',probability:.01}];
+ assert.equal(needsReview(prediction(true)),true);assert.equal(needsReview(prediction(false)),false);assert.equal(needsReview([]),true);
+ const dir=mkdtempSync(path.join(tmpdir(),'dreams-images-'));let unsafe=true;
+ const server=createDreams({dataDir:dir,testMode:true,imageClassifier:async()=>({jpeg:Buffer.from('safe-test-placeholder'),predictions:prediction(unsafe)})});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));const base=`http://127.0.0.1:${server.address().port}`;
+ let cookie='';const post=async(route,body,token)=>{const r=await fetch(base+route,{method:'POST',headers:{'Content-Type':'application/json',...(cookie?{Cookie:cookie}:{}),...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(body)});if(r.headers.get('set-cookie')?.startsWith('dreams='))cookie=r.headers.get('set-cookie').split(';')[0];return r;};
+ try{
+ const body={requestId:randomUUID(),text:'Safe test text',image:'data:image/jpeg;base64,YQ==',appearance:{color:'black',texture:'kraft',font:'sans'}};
+ assert.equal((await post('/api/notes',body)).status,202);assert.equal((await post('/api/notes',body)).status,202);
+ assert.equal((await (await fetch(base+'/api/notes')).json()).total,0);assert.equal((await fetch(base+'/api/notes/review')).status,401);
+ assert.equal((await post('/api/notes/review/login',{token:'я'.repeat(43)})).status,401);
+ const token=readFileSync(path.join(dir,'organiser-access.txt'),'utf8').trim();const archive=await (await fetch(base+'/api/notes/review',{headers:{Authorization:'Bearer '+token}})).json();assert.equal(archive.entries.length,1);assert.equal('device' in archive.entries[0],false);
+ const id=archive.entries[0].id;assert.equal((await fetch(base+'/api/notes/image/'+id)).status,404);assert.equal((await post('/api/notes/review/approve',{id})).status,401);
+ assert.equal((await post('/api/notes/review/approve',{id},token)).status,201);assert.equal((await post('/api/notes/review/approve',{id},token)).status,200);assert.equal((await fetch(base+'/api/notes/image/'+id)).status,200);
+ unsafe=false;const accepted=await post('/api/notes',{requestId:randomUUID(),text:'',image:'data:image/jpeg;base64,Yg=='});assert.equal(accepted.status,201);assert.ok((await accepted.json()).note.image);
+ assert.equal((await (await fetch(base+'/api/notes')).json()).total,2);
+ }finally{server.closeAllConnections();await new Promise(r=>server.close(r));rmSync(dir,{recursive:true,force:true});}
 });

@@ -1,1 +1,1 @@
-{"name":"dreams-live","private":true,"type":"module","scripts":{"start":"node server.mjs","test":"node --test test.mjs"},"engines":{"node":">=20"}}
+{"name":"dreams-live","private":true,"type":"module","scripts":{"start":"node server.mjs","test":"node --test test.mjs"},"engines":{"node":">=20"},"dependencies":{"@tensorflow/tfjs":"4.22.0","nsfwjs":"4.4.0","sharp":"0.35.6"}}

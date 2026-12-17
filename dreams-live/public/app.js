@@ -1,3 +1,4 @@
+import { t, getLanguage, systemLanguage } from './i18n.js';
 import { historyAt } from './history.js';
 import { beginStroke, brushStep, taper, rng, prismHues, describeAura } from './brushes.js';
 import { createView, setView, worldPoint, MAX_ZOOM } from './view.js';
@@ -370,15 +371,15 @@ function render() {
     if (x < -20 || y < -20 || x > W + 20 || y > W + 20) continue;
     ctx.strokeStyle = p.aura.color; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(x, y, 11 + Math.sin(now / 200) * 2, 0, Math.PI * 2); ctx.stroke();
     ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, 2, 0, Math.PI * 2); ctx.fill();
-    ctx.font = '14px system-ui'; const width = ctx.measureText(p.aura.name).width + 24;
+    ctx.font = '14px system-ui'; const width = ctx.measureText(t(p.aura.name)).width + 24;
     const lx = Math.max(8, Math.min(W - width - 8, x + 18)), ly = Math.max(28, y - 16);
     ctx.fillStyle = '#1a1829e8'; ctx.beginPath(); ctx.roundRect(lx, ly - 22, width, 32, 14); ctx.fill(); ctx.strokeStyle = rgba(p.aura.color, .35); ctx.stroke();
-    ctx.fillStyle = p.aura.brush === 'prism' ? '#f4efff' : p.aura.color; ctx.textAlign = 'left'; ctx.fillText(p.aura.name, lx + 12, ly);
+    ctx.fillStyle = p.aura.brush === 'prism' ? '#f4efff' : p.aura.color; ctx.textAlign = 'left'; ctx.fillText(t(p.aura.name), lx + 12, ly);
   }
   ctx.restore();
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.textAlign = 'center'; ctx.font = '18px system-ui'; ctx.fillStyle = '#b9a5d2'; ctx.fillText(world === 'sandbox' ? 'D R E A M S · П Е С О Ч Н И Ц А' : 'D R E A M S', W / 2, W - 38);
-  if (world === 'sandbox' && wall) { ctx.font = '16px system-ui'; ctx.fillStyle = '#e5c8ff'; ctx.fillText('ТЕСТ · НЕ ЗАПИСЬ ИВЕНТА', W / 2, 36); }
+  ctx.textAlign = 'center'; ctx.font = '18px system-ui'; ctx.fillStyle = '#b9a5d2'; ctx.fillText(t(world === 'sandbox' ? 'D R E A M S · П Е С О Ч Н И Ц А' : 'D R E A M S'), W / 2, W - 38);
+  if (world === 'sandbox' && wall) { ctx.font = '16px system-ui'; ctx.fillStyle = '#e5c8ff'; ctx.fillText(t('ТЕСТ · НЕ ЗАПИСЬ ИВЕНТА'), W / 2, 36); }
   ctx.restore();
   ctx.restore();
   if (session) {

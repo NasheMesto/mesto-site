@@ -1,9 +1,10 @@
+import { t, getLanguage, systemLanguage } from './i18n.js';
 import { NOTE_COLORS, NOTE_TEXTURES, NOTE_FONTS, normalizeNoteAppearance, noteAppearance } from './note-appearance.js';
 import { notePlacement } from './notes-layout.js';
 const $ = id => document.getElementById(id);
 const seen = new Set(), cards = new Map(); let retryAt = 0, timeOffset = 0, sending = false, testMode = false, nextMinutes = 1, source, oldest = Infinity;
 const draftKey = 'dreams-note-draft', requestKey = 'dreams-note-request';
-let requestId = null;
+let requestId = null, imageData=null, activeNote=null, readVersion=0;
 try { $('message').value = sessionStorage.getItem(draftKey) || ''; requestId = sessionStorage.getItem(requestKey); } catch {}
 const appearanceKey = 'dreams-note-appearance';
 let appearance = {color:NOTE_COLORS[Math.floor(Math.random()*NOTE_COLORS.length)].id,texture:'plain',font:'hand'};
@@ -48,7 +49,8 @@ function updateTimer() {
   $('cooldown').textContent = left ? `Новую записку можно будет приклеить через ${time}. Пока можно написать её здесь.` : testMode ? 'Песочница: ожидание между записками отключено.' : `После отправки — пауза ${nextMinutes} мин. До 240 знаков и 8 строк.`;
   $('message').readOnly = sending;
   for(const control of document.querySelectorAll('.paper-options input,.paper-options select')) control.disabled=sending;
-  $('send').disabled = sending || left > 0 || !$('message').value.trim();
+  $('send').disabled = sending || left > 0 || (!$('message').value.trim()&&!imageData);
+  $('note-image').disabled=sending;$('remove-image').disabled=sending;
   $('counter').textContent = `${$('message').value.length} / 240`;
 }
 function positionCard(card, note) {
@@ -61,6 +63,8 @@ function positionCard(card, note) {
   applyAppearance(card,note);
 }
 function readNote(note) {
+  activeNote=note;readVersion++;$('read-translation').hidden=true;$('read-translation').textContent='';$('translation-status').textContent='';$('translate-note').disabled=!note.text;
+  $('read-image').hidden=!note.image;if(note.image)$('read-image').src='/api/notes/image/'+note.image;else $('read-image').removeAttribute('src');
   applyAppearance($('read-note'),note);
   $('read-text').textContent = note.text;
   $('read-time').textContent = clock.format(note.time);
@@ -71,7 +75,7 @@ function addNote(note, animate = false) {
   const card = document.createElement('article'); card.className = 'note' + (note.text.length > 110 || note.text.split('\n').length > 4 ? ' long' : '') + (animate ? ' new' : ''); card.dataset.id = note.id;
   card.tabIndex = 0; card.setAttribute('role', 'button'); card.setAttribute('aria-label', 'Прочитать записку: ' + note.text.slice(0, 70));
   const text = document.createElement('p'); text.textContent = note.text;
-  const time = document.createElement('time'); time.dateTime = new Date(note.time).toISOString(); time.textContent = clock.format(note.time); card.append(text, time);
+  const time = document.createElement('time'); time.dateTime = new Date(note.time).toISOString(); time.textContent = clock.format(note.time); if(note.image){const image=document.createElement('img');image.src='/api/notes/image/'+note.image;image.alt='';image.loading='lazy';card.classList.add('with-image');card.append(image);}card.append(text, time);
   card.onclick = () => readNote(note);
   card.onkeydown = event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); readNote(note); } };
   cards.set(note.id, {card, note}); positionCard(card, note); $('notes').append(card); $('empty').hidden = true;
@@ -106,18 +110,43 @@ $('message').oninput = () => { requestId = null; try { sessionStorage.setItem(dr
 $('note-form').onsubmit = async event => {
   event.preventDefault(); if ($('send').disabled) return;
   if ($('message').value.trim().split('\n').length > 8) { $('send-status').textContent = 'Оставь не больше 8 строк, чтобы записка поместилась на листике.'; return; }
-  sending = true; updateTimer(); $('send-status').textContent = 'Приклеиваем…';
+  sending = true; updateTimer(); $('send-status').textContent = imageData?'Проверяем картинку…':'Приклеиваем…';
   requestId ||= crypto.randomUUID(); try { sessionStorage.setItem(requestKey, requestId); } catch {}
   try {
-    const res = await fetch('/api/notes', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestId,text:$('message').value,appearance}),signal:AbortSignal.timeout(15000)});
+    const res = await fetch('/api/notes', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestId,text:$('message').value,appearance,...(imageData?{image:imageData}:{})}),signal:AbortSignal.timeout(60000)});
     const data = await res.json(); updateState(data.state);
     if (res.status === 429) { $('send-status').textContent = 'Немного подожди — записка сохранена в черновике.'; return; }
-    if (!res.ok) { $('send-status').textContent = res.status === 400 ? 'Записка должна содержать от 1 до 240 знаков и не больше 8 строк.' : 'Пока не получилось отправить. Попробуй ещё раз.'; return; }
-    addNote(data.note, true); $('message').value = ''; requestId = null;
+    if(data.queued){$('message').value='';clearImage();requestId=null;try{sessionStorage.removeItem(draftKey);sessionStorage.removeItem(requestKey);}catch{}$('compose').close();$('connection').textContent='Картинка отправлена на проверку организатору.';return;}
+    if (!res.ok) { $('send-status').textContent = data.error?.startsWith('image_')||data.error==='format'?'Не удалось проверить картинку. Попробуй позже.':res.status === 400 ? 'Записка должна содержать от 1 до 240 знаков и не больше 8 строк.' : 'Пока не получилось отправить. Попробуй ещё раз.'; return; }
+    addNote(data.note, true); $('message').value = ''; clearImage(); requestId = null;
     try { sessionStorage.removeItem(draftKey); sessionStorage.removeItem(requestKey); } catch {}
     $('send-status').textContent = ''; $('compose').close(); $('connection').textContent = 'Твоя записка уже на стене.'; window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
   } catch { $('send-status').textContent = 'Связь прервалась. Нажми отправку ещё раз — записка не продублируется.'; }
   finally { sending = false; updateTimer(); }
+};
+function clearImage(){imageData=null;$('note-image').value='';$('image-preview').hidden=true;$('image-preview').removeAttribute('src');$('remove-image').hidden=true;$('image-status').textContent='';}
+$('remove-image').onclick=()=>{if(sending)return;clearImage();requestId=null;try{sessionStorage.removeItem(requestKey);}catch{}updateTimer();};
+async function chooseImage(file){
+ if(sending||!file)return;
+ if(!['image/jpeg','image/png','image/webp'].includes(file.type)){$('image-status').textContent='Выбери JPEG, PNG или WebP.';return;}
+ if(file.size>5*1024*1024){$('image-status').textContent='Картинка слишком большая. До 5 МБ.';return;}
+ try{
+  const bitmap=await createImageBitmap(file);if(bitmap.width*bitmap.height>20000000){bitmap.close();throw Error('size');}
+  const scale=Math.min(1,1024/Math.max(bitmap.width,bitmap.height)),canvas=document.createElement('canvas');canvas.width=Math.round(bitmap.width*scale);canvas.height=Math.round(bitmap.height*scale);const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
+  imageData=canvas.toDataURL('image/jpeg',.82);if(imageData.length>1600000)throw Error('size');
+  $('image-preview').src=imageData;$('image-preview').hidden=false;$('remove-image').hidden=false;$('image-status').textContent='';requestId=null;try{sessionStorage.removeItem(requestKey);}catch{}updateTimer();
+ }catch{$('image-status').textContent='Выбери JPEG, PNG или WebP.';}
+}
+$('note-image').onchange=()=>chooseImage($('note-image').files[0]);
+$('message').addEventListener('paste',event=>{const file=[...(event.clipboardData?.files||[])].find(f=>f.type.startsWith('image/'));if(file){event.preventDefault();chooseImage(file);}});
+const systemTarget=systemLanguage();
+for(const lang of [...new Set(['en','ru','th',systemTarget])]){const option=document.createElement('option');option.value=lang;option.textContent=({en:'English',ru:'Русский',th:'ภาษาไทย'})[lang]||lang.toUpperCase();$('translate-target').append(option);}
+$('translate-target').value=systemTarget;
+$('translate-note').onclick=async()=>{
+ const note=activeNote,target=$('translate-target').value,version=readVersion;if(!note?.text)return;$('translate-note').disabled=true;$('translation-status').textContent=t('Переводим…');
+ try{const res=await fetch('/api/notes/translate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:note.id,target}),signal:AbortSignal.timeout(40000)}),data=await res.json();if(version!==readVersion)return;if(!res.ok)throw Error(data.error);$('read-translation').textContent=data.text;$('read-translation').lang=target;$('read-translation').hidden=false;$('translation-status').textContent=t(data.original?'Записка уже на этом языке.':'Перевод · MyMemory');}
+ catch(error){if(version===readVersion)$('translation-status').textContent=t(error.message==='translation_limit'?'Дневной лимит бесплатного перевода закончился. Оригинал остаётся доступен.':'Не удалось перевести. Попробуй позже.');}
+ finally{if(version===readVersion)$('translate-note').disabled=false;}
 };
 window.addEventListener('pagehide', () => { source?.close(); source = null; });
 window.addEventListener('pageshow', event => { if (event.persisted) load(); });
