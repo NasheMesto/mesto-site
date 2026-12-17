@@ -561,3 +561,34 @@ test('image review hides pending images, requires organiser auth and publishes a
  assert.equal((await (await fetch(base+'/api/notes')).json()).total,2);
  }finally{server.closeAllConnections();await new Promise(r=>server.close(r));rmSync(dir,{recursive:true,force:true});}
 });
+
+
+test('note board zoom holds the focal point, bounds panning and normalises note positions',async()=>{
+ const {BOARD_WIDTH,BOARD_HEIGHT,fitScale,clampCamera,zoomCamera,boardPoint,positionPixels,relativePosition}=await import('./public/notes-board.js');
+ for(const [w,h]of [[1200,600],[360,500],[2400,1600]]){
+  const fit=clampCamera({scale:fitScale(w,h),x:0,y:0},w,h);assert.ok(fit.scale>0&&fit.scale<=1);
+  const initial=clampCamera({scale:1,x:-500,y:-300},w,h),x=w/2,y=h/2,point=boardPoint(initial,x,y),zoomed=zoomCamera(initial,1.25,x,y,w,h),after=boardPoint(zoomed,x,y);
+  if(w<BOARD_WIDTH&&h<BOARD_HEIGHT){assert.ok(Math.abs(point.x-after.x)<1e-8);assert.ok(Math.abs(point.y-after.y)<1e-8);}
+  const end=clampCamera({scale:100,x:1e9,y:-1e9},w,h);assert.equal(end.scale,3);assert.ok(end.x<=Math.max(0,(w-BOARD_WIDTH*3)/2));
+ }
+ const position={x:.37,y:.81},pixels=positionPixels(position,195),back=relativePosition(pixels.x,pixels.y,195);assert.ok(Math.abs(back.x-position.x)<1e-10);assert.ok(Math.abs(back.y-position.y)<1e-10);
+ assert.deepEqual(relativePosition(-1e8,1e8,195),{x:0,y:1});
+});
+test('only the owning browser may move notes, shared positions survive restart and SSE reconnect',async()=>{
+ const dir=mkdtempSync(path.join(tmpdir(),'dreams-note-moves-'));let server=createDreams({dataDir:dir,testMode:true});
+ const start=async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));return `http://127.0.0.1:${server.address().port}`;};
+ const stop=async()=>{server.closeAllConnections();await new Promise(r=>server.close(r));};
+ try{let base=await start();const a=await fetch(base+'/api/notes'),cookieA=a.headers.get('set-cookie').split(';')[0],b=await fetch(base+'/api/notes'),cookieB=b.headers.get('set-cookie').split(';')[0];
+ const post=(route,body,cookie)=>fetch(base+route,{method:'POST',headers:{'Content-Type':'application/json',Cookie:cookie},body:JSON.stringify(body)});
+ const created=await(await post('/api/notes',{requestId:randomUUID(),text:'Move my own note'},cookieA)).json(),id=created.note.id;
+ assert.deepEqual((await(await fetch(base+'/api/notes',{headers:{Cookie:cookieA}})).json()).ownedIds,[id]);assert.deepEqual((await(await fetch(base+'/api/notes',{headers:{Cookie:cookieB}})).json()).ownedIds,[]);
+ assert.equal((await post('/api/notes/move',{id,position:{x:.2,y:.4},device:cookieA},cookieB)).status,403);
+ for(const position of [{x:-1,y:.4},{x:.2,y:Infinity},{x:.1},{x:'1',y:.2}])assert.equal((await post('/api/notes/move',{id,position},cookieA)).status,400);
+ const abort=new AbortController(),stream=await fetch(base+'/api/notes/events?after='+id,{signal:abort.signal}),reader=stream.body.getReader();await reader.read();
+ assert.equal((await post('/api/notes/move',{id,position:{x:.2,y:.4}},cookieA)).status,200);
+ const event=new TextDecoder().decode((await reader.read()).value);assert.ok(event.includes('event: move'));assert.ok(event.includes('"x":0.2'));assert.ok(!event.includes(cookieA));abort.abort();
+ await stop();server=createDreams({dataDir:dir,testMode:true});base=await start();const restored=await(await fetch(base+'/api/notes',{headers:{Cookie:cookieB}})).json();assert.equal(restored.total,1);assert.deepEqual(restored.notes[0].position,{x:.2,y:.4});assert.deepEqual(restored.ownedIds,[]);
+ const reconnectAbort=new AbortController(),reconnected=await fetch(base+'/api/notes/events?after='+id,{signal:reconnectAbort.signal});const snapshot=new TextDecoder().decode((await reconnected.body.getReader().read()).value);assert.ok(snapshot.includes('event: layout'));assert.ok(snapshot.includes('"x":0.2'));reconnectAbort.abort();
+ assert.equal((await(await fetch(base+'/api/history')).json()).events.length,0);
+ }finally{await stop();rmSync(dir,{recursive:true,force:true});}
+});

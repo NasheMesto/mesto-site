@@ -654,3 +654,17 @@ Object.assign(translations,{
 });
 
 Object.assign(translations,{'Перевести на':['Translate to','แปลเป็น'],'Язык перевода':['Translation language','ภาษาของคำแปล'],'MyMemory · бесплатный перевод':['MyMemory · free translation','MyMemory · แปลฟรี']});
+
+Object.assign(translations,{
+ 'Доска записок с масштабированием':['Zoomable note board','กระดานโน้ตที่ซูมได้'],
+ 'Масштаб и перемещение доски':['Board zoom and movement','ซูมและเลื่อนกระดาน'],
+ 'Отдалить доску':['Zoom out','ซูมออก'],'Приблизить доску':['Zoom in','ซูมเข้า'],'Вся доска':['Whole board','ทั้งกระดาน'],
+ 'Свои записки можно двигать. Два пальца — зум и перемещение доски.':['Drag your notes to move them. Use two fingers to zoom and explore.','ลากโน้ตของคุณเพื่อย้าย ใช้สองนิ้วซูมและเลื่อนกระดาน'],
+ 'Свои записки можно двигать. Фон — перемещение доски, колёсико — зум.':['Drag your notes to move them. Drag the background to explore; scroll to zoom.','ลากโน้ตของคุณเพื่อย้าย ลากพื้นหลังเพื่อเลื่อน ใช้ล้อเมาส์เพื่อซูม'],
+ 'Твоя записка — перетащи, чтобы передвинуть':['Your note — drag to move','โน้ตของคุณ — ลากเพื่อย้าย'],
+ 'Нажми, чтобы прочитать':['Tap to read','แตะเพื่ออ่าน'],
+ 'Положение записки сохранено.':['Note position saved.','บันทึกตำแหน่งโน้ตแล้ว'],
+ 'Не удалось передвинуть записку. Попробуй ещё раз.':['Could not move the note. Please try again.','ย้ายโน้ตไม่สำเร็จ โปรดลองอีกครั้ง']
+});
+
+Object.assign(translations,{'Твоя':['Yours','ของคุณ']});

@@ -1,8 +1,9 @@
 import { t, getLanguage, systemLanguage } from './i18n.js';
 import { NOTE_COLORS, NOTE_TEXTURES, NOTE_FONTS, normalizeNoteAppearance, noteAppearance } from './note-appearance.js';
+import { BOARD_WIDTH,BOARD_HEIGHT,createNotesBoard,positionPixels } from './notes-board.js';
 import { notePlacement } from './notes-layout.js';
 const $ = id => document.getElementById(id);
-const seen = new Set(), cards = new Map(); let retryAt = 0, timeOffset = 0, sending = false, testMode = false, nextMinutes = 1, source, oldest = Infinity;
+const seen = new Set(), cards = new Map(), ownedIds=new Set(), positions=new Map(), pendingMoves=new Map(); let retryAt = 0, timeOffset = 0, sending = false, testMode = false, nextMinutes = 1, source, oldest = Infinity;
 const draftKey = 'dreams-note-draft', requestKey = 'dreams-note-request';
 let requestId = null, imageData=null, activeNote=null, readVersion=0;
 try { $('message').value = sessionStorage.getItem(draftKey) || ''; requestId = sessionStorage.getItem(requestKey); } catch {}
@@ -54,8 +55,9 @@ function updateTimer() {
   $('counter').textContent = `${$('message').value.length} / 240`;
 }
 function positionCard(card, note) {
-  const box = $('notes').getBoundingClientRect();
-  const place = notePlacement(note, box.width, box.height);
+  const place = notePlacement(note, BOARD_WIDTH, BOARD_HEIGHT);
+  const saved=positions.get(note.id)||note.position;if(saved)Object.assign(place,positionPixels(saved,place.size));
+  card.classList.toggle('mine',ownedIds.has(note.id));let badge=card.querySelector('.note-owner');if(ownedIds.has(note.id)){if(!badge){badge=document.createElement('span');badge.className='note-owner';card.append(badge);}badge.textContent=t('Твоя');}else badge?.remove();card.title=ownedIds.has(note.id)?t('Твоя записка — перетащи, чтобы передвинуть'):t('Нажми, чтобы прочитать');
   card.style.left = `${place.x}px`; card.style.top = `${place.y}px`;
   card.style.width = card.style.height = `${place.size}px`; card.style.zIndex = place.z;
   card.style.setProperty('--tilt', `${place.angle}deg`);
@@ -76,11 +78,28 @@ function addNote(note, animate = false) {
   card.tabIndex = 0; card.setAttribute('role', 'button'); card.setAttribute('aria-label', 'Прочитать записку: ' + note.text.slice(0, 70));
   const text = document.createElement('p'); text.textContent = note.text;
   const time = document.createElement('time'); time.dateTime = new Date(note.time).toISOString(); time.textContent = clock.format(note.time); if(note.image){const image=document.createElement('img');image.src='/api/notes/image/'+note.image;image.alt='';image.loading='lazy';card.classList.add('with-image');card.append(image);}card.append(text, time);
-  card.onclick = () => readNote(note);
+  card.onclick = event => {if(event.detail===0)readNote(note);};
   card.onkeydown = event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); readNote(note); } };
   cards.set(note.id, {card, note}); positionCard(card, note); $('notes').append(card); $('empty').hidden = true;
 }
-new ResizeObserver(() => { for (const {card,note} of cards.values()) positionCard(card,note); }).observe($('notes'));
+const board=createNotesBoard({viewport:$('board-viewport'),world:$('notes'),isOwned:id=>ownedIds.has(id),onOpen:id=>{const entry=cards.get(id);if(entry)readNote(entry.note);},onDrop:moveNote});
+if(matchMedia('(pointer:fine)').matches)$('board-help').textContent='Свои записки можно двигать. Фон — перемещение доски, колёсико — зум.';
+async function moveNote(id,position){
+ const entry=cards.get(id);if(!entry)return;
+ let pending=pendingMoves.get(id);if(pending){pending.next=position;return;}
+ pending={next:position};pendingMoves.set(id,pending);entry.card.classList.add('saving-position');
+ try{
+  while(pending.next){const next=pending.next;pending.next=null;
+   try{const response=await fetch('/api/notes/move',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,position:next}),signal:AbortSignal.timeout(12000)}),data=await response.json();if(!response.ok)throw Error(data.error);positions.set(id,data.position);entry.note.position=data.position;$('connection').textContent='Положение записки сохранено.';}
+   catch{$('connection').textContent='Не удалось передвинуть записку. Попробуй ещё раз.';}
+  }
+ }finally{pendingMoves.delete(id);entry.card.classList.remove('saving-position');if(board.gestureId()!==id)positionCard(entry.card,entry.note);}
+}
+function applyPosition(change){
+ if(!change||!Number.isInteger(change.id)||!change.position||!['x','y'].every(key=>Number.isFinite(change.position[key])&&change.position[key]>=0&&change.position[key]<=1))return;
+ positions.set(change.id,change.position);const entry=cards.get(change.id);if(entry){entry.note.position=change.position;if(board.gestureId()!==change.id&&!pendingMoves.has(change.id))positionCard(entry.card,entry.note);}
+}
+
 $('read-close').onclick = () => $('read-note').close();
 $('read-note').addEventListener('click', event => { if (event.target === $('read-note')) { const r=$('read-note').getBoundingClientRect(); if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom) $('read-note').close(); } });
 
@@ -89,6 +108,7 @@ async function load(older = false) {
   try {
     const res = await fetch('/api/notes' + (older && Number.isFinite(oldest) ? `?before=${oldest}` : ''), {signal:AbortSignal.timeout(12000)});
     if (!res.ok) throw new Error('load'); const data = await res.json();
+    ownedIds.clear();for(const id of data.ownedIds||[])ownedIds.add(id);for(const entry of cards.values())positionCard(entry.card,entry.note);
     testMode = data.testMode; updateState(data.state); for (const note of data.notes) addNote(note);
     $('older').hidden = !data.hasMore || oldest === 1; $('empty').hidden = seen.size > 0; $('add').disabled = false;
     $('world-label').textContent = data.world === 'sandbox' ? 'Песочница · тестовые записки' : 'Общий сон · стена сообщений';
@@ -99,6 +119,8 @@ async function load(older = false) {
 function connect() {
   source = new EventSource('/api/notes/events?after=' + Math.max(0, ...seen));
   source.onmessage = event => { try { addNote(JSON.parse(event.data), true); } catch {} };
+  source.addEventListener('move',event=>{try{applyPosition(JSON.parse(event.data));}catch{}});
+  source.addEventListener('layout',event=>{try{for(const change of JSON.parse(event.data))applyPosition(change);}catch{}});
   source.onopen = () => { $('connection').textContent = ''; };
   source.onerror = () => { $('connection').textContent = 'Восстанавливаем связь со стеной…'; };
 }
@@ -118,7 +140,7 @@ $('note-form').onsubmit = async event => {
     if (res.status === 429) { $('send-status').textContent = 'Немного подожди — записка сохранена в черновике.'; return; }
     if(data.queued){$('message').value='';clearImage();requestId=null;try{sessionStorage.removeItem(draftKey);sessionStorage.removeItem(requestKey);}catch{}$('compose').close();$('connection').textContent='Картинка отправлена на проверку организатору.';return;}
     if (!res.ok) { $('send-status').textContent = data.error?.startsWith('image_')||data.error==='format'?'Не удалось проверить картинку. Попробуй позже.':res.status === 400 ? 'Записка должна содержать от 1 до 240 знаков и не больше 8 строк.' : 'Пока не получилось отправить. Попробуй ещё раз.'; return; }
-    addNote(data.note, true); $('message').value = ''; clearImage(); requestId = null;
+    ownedIds.add(data.note.id);addNote(data.note, true);const own=cards.get(data.note.id);positionCard(own.card,own.note);board.focus(parseFloat(own.card.style.left)+own.card.offsetWidth/2,parseFloat(own.card.style.top)+own.card.offsetHeight/2); $('message').value = ''; clearImage(); requestId = null;
     try { sessionStorage.removeItem(draftKey); sessionStorage.removeItem(requestKey); } catch {}
     $('send-status').textContent = ''; $('compose').close(); $('connection').textContent = 'Твоя записка уже на стене.'; window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
   } catch { $('send-status').textContent = 'Связь прервалась. Нажми отправку ещё раз — записка не продублируется.'; }
@@ -148,6 +170,7 @@ $('translate-note').onclick=async()=>{
  catch(error){if(version===readVersion)$('translation-status').textContent=t(error.message==='translation_limit'?'Дневной лимит бесплатного перевода закончился. Оригинал остаётся доступен.':'Не удалось перевести. Попробуй позже.');}
  finally{if(version===readVersion)$('translate-note').disabled=false;}
 };
+window.addEventListener('dreams-language',()=>{for(const entry of cards.values())positionCard(entry.card,entry.note);});
 window.addEventListener('pagehide', () => { source?.close(); source = null; });
 window.addEventListener('pageshow', event => { if (event.persisted) load(); });
 setInterval(updateTimer, 1000); updateTimer(); load();

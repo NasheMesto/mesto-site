@@ -8,11 +8,21 @@ export class NotesStore {
     this.notes = []; this.devices = new Map(); this.requests = new Map();
     if (existsSync(file)) for (const line of readFileSync(file, 'utf8').split('\n').filter(Boolean)) {
       let note; try { note = JSON.parse(line); } catch { continue; }
+      if(note.kind==='move'){const original=this.notes.find(n=>n.id===note.noteId);if(original&&validPosition(note.position))original.position=note.position;continue;}
       if (!Number.isInteger(note.id) || typeof note.text !== 'string' || typeof note.device !== 'string') continue;
       this.notes.push(note); this.devices.set(note.device, note); this.requests.set(note.device + ':' + note.requestId, note);
     }
   }
-  public(note) { return { id: note.id, text: note.text, time: note.time, style: note.style, ...(note.appearance ? {appearance:note.appearance} : {}), ...(note.image?{image:note.image}:{}) }; }
+  public(note) { return { id: note.id, text: note.text, time: note.time, style: note.style, ...(note.appearance ? {appearance:note.appearance} : {}), ...(note.image?{image:note.image}:{}),...(note.position?{position:note.position}:{}) }; }
+  ownedIds(device){return this.notes.filter(n=>n.device===device).map(n=>n.id);}
+  move(device,body){
+    const note=this.notes.find(n=>n.id===body.id);if(!note)return {status:404,error:'not_found'};
+    if(note.device!==device)return {status:403,error:'not_owner'};
+    if(!validPosition(body.position))return {status:400,error:'position'};
+    const position={x:body.position.x,y:body.position.y};
+    appendFileSync(this.file,JSON.stringify({kind:'move',noteId:note.id,position,time:this.now()})+'\n');note.position=position;
+    return {status:200,id:note.id,position};
+  }
   state(device) {
     const now = this.now(), last = this.devices.get(device), streak = last && now - last.time < NOTE_RESET ? last.streak : 0;
     const retryAt = !this.testMode && streak ? last.time + Math.min(10, streak) * 60000 : 0;
@@ -43,3 +53,5 @@ export class NotesStore {
     return { status: 201, note: this.public(note), state: this.state(device), duplicate: false };
   }
 }
+
+export function validPosition(value){return value&&typeof value==='object'&&!Array.isArray(value)&&['x','y'].every(k=>Number.isFinite(value[k])&&value[k]>=0&&value[k]<=1);}

@@ -62,7 +62,7 @@ export function createDreams({ testMode = false, world = testMode ? 'sandbox' : 
   const notes = new NotesStore(path.join(dataDir, 'notes.jsonl'), { testMode });
   const noteClients = new Set();
   const images=new ImageNotes(dataDir,{classify:imageClassifier}), translations=new NoteTranslations(path.join(dataDir,'translations.jsonl'),{request:translationRequest});
-  const noteJobs=new Map(), translationRate=new Map(), loginRate=new Map();
+  const moveRate=new Map(), noteJobs=new Map(), translationRate=new Map(), loginRate=new Map();
   const broadcastNote=note=>{for(const viewer of noteClients)viewer.write(`id: ${note.id}\ndata: ${JSON.stringify(note)}\n\n`);};
   let events = [];
   if (existsSync(journal)) {
@@ -83,7 +83,7 @@ export function createDreams({ testMode = false, world = testMode ? 'sandbox' : 
   const visitorCookie = req => req.headers.cookie?.match(/(?:^|; )dreams=([a-f0-9-]{36})(?:;|$)/)?.[1];
   const cookieFor = (req, res) => {
     const visitor = visitorCookie(req) || randomUUID();
-    res.setHeader('Set-Cookie', `dreams=${visitor}; HttpOnly; SameSite=Lax; Path=/; Max-Age=86400`);
+    res.setHeader('Set-Cookie', `dreams=${visitor}; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000`);
     return visitor;
   };
   const isActive = s => s && (s.until === null || s.until > Date.now());
@@ -114,6 +114,12 @@ export function createDreams({ testMode = false, world = testMode ? 'sandbox' : 
         body = JSON.parse(Buffer.concat(parts).toString('utf8'));
         if (!body || typeof body !== 'object' || Array.isArray(body)) return json(400, { error: 'invalid_json' });
       } catch { return json(400, { error: 'invalid_json' }); }
+      if(url.pathname==='/api/notes/move'){
+        const device=cookieFor(req,res),now=Date.now(),recent=(moveRate.get(device)||[]).filter(t=>now-t<10000);if(recent.length>=20)return json(429,{error:'move_rate'});recent.push(now);moveRate.set(device,recent);
+        let result;try{result=notes.move(device,body);}catch{return json(503,{error:'notes_unavailable'});}
+        if(result.status===200)for(const viewer of noteClients)viewer.write(`event: move\ndata: ${JSON.stringify({id:result.id,position:result.position})}\n\n`);
+        return json(result.status,result);
+      }
       if(url.pathname==='/api/notes/review/login'){
         const ip=req.socket.remoteAddress,now=Date.now(),recent=(loginRate.get(ip)||[]).filter(t=>now-t<60000);if(recent.length>=5)return json(429,{error:'rate'});recent.push(now);loginRate.set(ip,recent);
         if(!images.authorised(body.token))return json(401,{error:'unauthorised'});
@@ -194,12 +200,13 @@ export function createDreams({ testMode = false, world = testMode ? 'sandbox' : 
     }
     if (url.pathname === '/api/notes') {
       const device = cookieFor(req, res), before = Number(url.searchParams.get('before'));
-      return json(200, { ...notes.page(before > 0 ? before : Infinity), state: notes.state(device), world, testMode, limit: 240 });
+      return json(200, { ...notes.page(before > 0 ? before : Infinity), ownedIds:notes.ownedIds(device), state: notes.state(device), world, testMode, limit: 240 });
     }
     if (url.pathname === '/api/notes/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' }); res.flushHeaders();
       const after = Number(req.headers['last-event-id'] || url.searchParams.get('after') || 0);
       for (const note of notes.page().notes) if (note.id > after) res.write(`id: ${note.id}\ndata: ${JSON.stringify(note)}\n\n`);
+      res.write(`event: layout\ndata: ${JSON.stringify(notes.notes.filter(n=>n.position).map(n=>({id:n.id,position:n.position})))}\n\n`);
       noteClients.add(res); req.on('close', () => noteClients.delete(res)); return;
     }
     if(url.pathname==='/api/notes/review'){
@@ -239,7 +246,7 @@ export function createDreams({ testMode = false, world = testMode ? 'sandbox' : 
       return;
     }
     if (url.pathname === '/api/health') return json(200, { ok: true, world, viewers: clients.size, events: events.length, coverage: field.coverage, fadeRate: field.rate });
-    const files = { '/notes/review':'notes-review.html','/notes-review.js':'notes-review.js', '/i18n.js':'i18n.js','/translations.js':'translations.js','/languages.css':'languages.css', '/paper-linen-v2.png':'paper-linen-v2.png', '/paper-linen.png':'paper-linen.png', '/notes': 'notes.html', '/note-appearance.js': 'note-appearance.js', '/notes-layout.js': 'notes-layout.js', '/notes.js': 'notes.js', '/notes.css': 'notes.css', '/': 'index.html', '/wall': 'index.html', '/replay': 'index.html', '/app.js': 'app.js', '/brushes.js': 'brushes.js', '/view.js': 'view.js', '/delivery.js': 'delivery.js', '/smoothing.js': 'smoothing.js', '/fading.js': 'fading.js', '/history.js': 'history.js', '/style.css': 'style.css' };
+    const files = { '/notes-board.js':'notes-board.js', '/notes/review':'notes-review.html','/notes-review.js':'notes-review.js', '/i18n.js':'i18n.js','/translations.js':'translations.js','/languages.css':'languages.css', '/paper-linen-v2.png':'paper-linen-v2.png', '/paper-linen.png':'paper-linen.png', '/notes': 'notes.html', '/note-appearance.js': 'note-appearance.js', '/notes-layout.js': 'notes-layout.js', '/notes.js': 'notes.js', '/notes.css': 'notes.css', '/': 'index.html', '/wall': 'index.html', '/replay': 'index.html', '/app.js': 'app.js', '/brushes.js': 'brushes.js', '/view.js': 'view.js', '/delivery.js': 'delivery.js', '/smoothing.js': 'smoothing.js', '/fading.js': 'fading.js', '/history.js': 'history.js', '/style.css': 'style.css' };
     const file = files[url.pathname];
     if (!file) return json(404, { error: 'not_found' });
     res.writeHead(200, { 'Content-Type': file.endsWith('.png') ? 'image/png' : file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
