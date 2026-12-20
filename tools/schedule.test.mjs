@@ -22,7 +22,7 @@ async function render(events, now = '2026-10-11T16:00:00+07:00', offline = false
   class FixedDate extends Date { static now() { return Date.parse(now); } }
   vm.runInNewContext(source, {
     document, Date: FixedDate, Intl, URL,
-    window: { addEventListener() {} },
+    window: { addEventListener() {}, setTimeout() {} },
     fetch: async () => { if(offline) throw new Error('offline'); return { ok: true, json: async () => ({ events, updatedAt: now }) }; },
   });
   await new Promise(resolve => setImmediate(resolve));
@@ -94,4 +94,20 @@ test('Dreams remains after midnight, ends at 02:00, and survives an unavailable 
  assert.equal(still.length,1);assert.match(still[0].children[1].children[1].textContent,/MESTO Dreams/);
  const ended=await render([], '2026-12-28T02:00:00+07:00');assert.match(ended[0].textContent,/Next week/);
  const offline=await render([], '2026-11-20T12:00:00+07:00',true);assert.equal(offline.length,1);assert.equal(offline[0].children[1].href,'events/dreams-2026-12-27.html');
+});
+
+test('Dreams overrides the feed price, closes online at midnight and shows only the door price on event day', async () => {
+  const listing = event({title:'MESTO Dreams',date:'2026-12-27',start:'2026-12-27T16:00:00+07:00',end:'2026-12-28T02:00:00+07:00',price:'฿800',booking:'Online Tickets'});
+  for(const input of [[], [listing]]) {
+    for (const [time,expected] of [
+      ['2026-12-26T23:59:59', /Early Bird ฿500 online through 26 Dec.*฿800 at the door only.*16:00/],
+      ['2026-12-27T00:00:00', /^฿800 at the door only.*Online sales closed/],
+      ['2026-12-27T15:59:59', /^฿800 at the door only.*Online sales closed/],
+      ['2026-12-27T16:00:00', /^฿800 at the door.*Online sales closed/],
+    ]) {
+      const cards = await render(input, time + '+07:00');
+      assert.equal(cards.length, 1);
+      assert.match(cards[0].children[2].textContent,expected);
+    }
+  }
 });

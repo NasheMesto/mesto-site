@@ -71,7 +71,7 @@
         id: 'mesto-dreams-2026', title: 'MESTO Dreams — Christmas & New Year Art Festival',
         start: '2026-12-27T16:00:00+07:00', end: '2026-12-28T02:00:00+07:00',
         date: '2026-12-27', time: '4:00 PM – 2:00 AM',
-        price: 'Early Bird ฿500 · First 50 tickets', booking: 'One ticket · Day & night',
+        price: 'Early Bird ฿500 online through 26 Dec', booking: '27 Dec · ฿800 at the door only from 16:00 (Koh Phangan)',
         image: 'assets/dreams/share-poster.png',
       },
     },
@@ -108,7 +108,22 @@
       }
       link.append(element('h3', event.title));
       card.append(element('p', `${dateFormat.format(new Date(event.start))} · ${event.time}`, 'schedule-date'), link);
-      card.append(element('p', [event.price, event.booking].filter(Boolean).join(' · '), 'schedule-details'));
+      const details = element('p', '', 'schedule-details');
+      if (ticket?.fallback?.id === 'mesto-dreams-2026') {
+        // The Todo feed only carries the door price.
+        const cutoff = Date.parse('2026-12-27T00:00:00+07:00');
+        const updatePrice = () => {
+          details.textContent = Date.now() >= cutoff
+            ? '฿800 at the door only from 16:00 · Online sales closed'
+            : ticket.fallback.price + ' · ' + ticket.fallback.booking;
+        };
+        updatePrice();
+        const delay = cutoff - now;
+        if (delay > 0 && delay < 2147483647) window.setTimeout(updatePrice, delay + 10);
+      } else {
+        details.textContent = [event.price, event.booking].filter(Boolean).join(' · ');
+      }
+      card.append(details);
       const more = element('a', ticket ? 'Details & tickets →' : 'Event details →', 'schedule-link'); more.href = link.href; card.append(more);
       fragment.append(card);
     }

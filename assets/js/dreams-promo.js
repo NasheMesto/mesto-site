@@ -11,7 +11,18 @@
  const date=document.createElement('span');date.className='dreams-promo-date';date.innerHTML='27<span>DEC</span>';
  const image=document.createElement('img');image.src='/assets/dreams/dreams-logo-v3.webp';image.alt='MESTO Dreams';image.width=1987;image.height=800;image.decoding='async';
  const text=document.createElement('span');text.className='dreams-promo-copy';
- const title=document.createElement('strong');title.textContent=copy[0];const detail=document.createElement('span');detail.textContent=copy[1];const meta=document.createElement('span');meta.textContent='16:00–02:00 · Early Bird ฿500';
+ const title=document.createElement('strong');title.textContent=copy[0];const detail=document.createElement('span');detail.textContent=copy[1];const meta=document.createElement('span');const cutoff=Date.parse('2026-12-27T00:00:00+07:00');
+ const updatePromo=()=>{
+  const [early,door]=({
+   ru:['Онлайн 500 ฿ по 26 дек','27 дек · 800 ฿ только на входе'],
+   th:['ออนไลน์ 500 บาท ถึง 26 ธ.ค.','27 ธ.ค. · 800 บาท เฉพาะหน้างาน']
+  })[lang]||['฿500 online through 26 Dec','27 Dec · ฿800 at the door only'];
+  detail.textContent=Date.now()<cutoff?early:copy[1];
+  meta.textContent='16:00–02:00 · '+door;
+ };
+ updatePromo();
+ const delay=cutoff-Date.now();
+ if(delay>0&&delay<2147483647)setTimeout(updatePromo,delay+10);
  text.append(title,detail,meta);const cta=document.createElement('span');cta.className='dreams-promo-cta';cta.textContent=copy[2];
  link.append(date,image,text,cta);
  const hero=document.querySelector('.home-page .hero-layout');
