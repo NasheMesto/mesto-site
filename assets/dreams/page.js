@@ -22,22 +22,22 @@ Object.assign(ru,{
  "beauty": "<strong>Мейк-ап и боди-арт.</strong> Добавь последнюю деталь к образу из сна.",
  "moreArtists": "ЕЩЁ С НАМИ",
  "tier": "РАННИЙ БИЛЕТ",
- "salesNote": "Онлайн-продажа заканчивается в полночь с 26 на 27 декабря по Пангану."
+ "salesNote": "Онлайн-продажа заканчивается в полночь с 26 на 27 декабря по Пангану. 27 декабря с 16:00 до 18:00 вход бесплатный."
 });
 ru.earlyLabel="По 26 декабря<br>Купить онлайн";
 ru.doorLabel="27 декабря<br>Только на входе";
 ru.doorTitle="ТОЛЬКО НА ВХОДЕ";
-ru.doorTime="27 ДЕК С 16:00";
+ru.doorTime="27 ДЕК С 18:00";
 ru.priceFAQ="Можно купить билет онлайн 27 декабря?";
-ru.answerFAQ="Нет. 27 декабря билет стоит <strong>800 ฿</strong>. Купить его можно <strong>только на входе с 16:00</strong>, пока есть места.";
-ru.checkoutReminder="По 26 декабря онлайн — 500 ฿. 27 декабря только на входе — 800 ฿.";
+ru.answerFAQ="Нет. 27 декабря <strong>с 16:00 до 18:00 вход бесплатный</strong>. С 18:00 билет стоит <strong>800 ฿</strong>, купить его можно <strong>только на входе</strong>, пока есть места.";
+ru.checkoutReminder="По 26 декабря онлайн — 500 ฿. 27 декабря с 18:00 только на входе — 800 ฿.";
 const elements=[...document.querySelectorAll('[data-t]')];const en=Object.fromEntries(elements.map(el=>[el.dataset.t,el.innerHTML]));let language='en';
 const doorOnlyAt=Date.parse('2026-12-27T00:00:00+07:00');
 const endAt=Date.parse('2026-12-28T02:00:00+07:00');
 const ticketCopy={
- en:['27 DEC','Door only','Online sales have closed. Tickets at the door only from 16:00 on 27 Dec, subject to availability.','Event ended'],
- ru:['27 ДЕК','Только на входе','Онлайн-продажа закрыта. 27 декабря с 16:00 билеты только на входе, пока есть места.','Событие завершилось'],
- th:['27 ธ.ค.','เฉพาะหน้างาน','ปิดขายออนไลน์แล้ว ซื้อบัตรได้เฉพาะที่ทางเข้างานตั้งแต่ 16:00 น. วันที่ 27 ธ.ค. หากยังมีที่ว่าง','งานจบแล้ว']
+ en:['27 DEC','Door only','Online sales have closed. On 27 Dec, entry is free 16:00–18:00. From 18:00, tickets at the door only, subject to availability.','Event ended'],
+ ru:['27 ДЕК','Только на входе','Онлайн-продажа закрыта. 27 декабря с 16:00 до 18:00 вход бесплатный, с 18:00 билеты только на входе, пока есть места.','Событие завершилось'],
+ th:['27 ธ.ค.','เฉพาะหน้างาน','ปิดขายออนไลน์แล้ว วันที่ 27 ธ.ค. เข้าฟรี 16:00–18:00 น. ตั้งแต่ 18:00 น. ซื้อบัตรได้เฉพาะที่ทางเข้างาน หากยังมีที่ว่าง','งานจบแล้ว']
 };
 function updateTickets(){
  const now=Date.now(),door=now>=doorOnlyAt,ended=now>=endAt;

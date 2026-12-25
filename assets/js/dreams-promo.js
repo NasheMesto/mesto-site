@@ -14,9 +14,9 @@
  const title=document.createElement('strong');title.textContent=copy[0];const detail=document.createElement('span');detail.textContent=copy[1];const meta=document.createElement('span');const cutoff=Date.parse('2026-12-27T00:00:00+07:00');
  const updatePromo=()=>{
   const [early,door]=({
-   ru:['Онлайн 500 ฿ по 26 дек','27 дек · 800 ฿ только на входе'],
-   th:['ออนไลน์ 500 บาท ถึง 26 ธ.ค.','27 ธ.ค. · 800 บาท เฉพาะหน้างาน']
-  })[lang]||['฿500 online through 26 Dec','27 Dec · ฿800 at the door only'];
+   ru:['Онлайн 500 ฿ по 26 дек','27 дек до 18:00 бесплатно, потом 800 ฿ на входе'],
+   th:['ออนไลน์ 500 บาท ถึง 26 ธ.ค.','27 ธ.ค. เข้าฟรีก่อน 18:00 น. จากนั้น 800 บาท หน้างาน']
+  })[lang]||['฿500 online through 26 Dec','27 Dec free before 18:00, then ฿800 at the door'];
   detail.textContent=Date.now()<cutoff?early:copy[1];
   meta.textContent='16:00–02:00 · '+door;
  };

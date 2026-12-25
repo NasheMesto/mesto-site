@@ -71,7 +71,7 @@
         id: 'mesto-dreams-2026', title: 'MESTO Dreams — Christmas & New Year Art Festival',
         start: '2026-12-27T16:00:00+07:00', end: '2026-12-28T02:00:00+07:00',
         date: '2026-12-27', time: '4:00 PM – 2:00 AM',
-        price: 'Early Bird ฿500 online through 26 Dec', booking: '27 Dec · ฿800 at the door only from 16:00 (Koh Phangan)',
+        price: 'Early Bird ฿500 online through 26 Dec', booking: '27 Dec · free entry 16:00–18:00, then ฿800 at the door only (Koh Phangan)',
         image: 'assets/dreams/share-poster.png',
       },
     },
@@ -114,7 +114,7 @@
         const cutoff = Date.parse('2026-12-27T00:00:00+07:00');
         const updatePrice = () => {
           details.textContent = Date.now() >= cutoff
-            ? '฿800 at the door only from 16:00 · Online sales closed'
+            ? 'Free entry 16:00–18:00 · ฿800 at the door only from 18:00 · Online sales closed'
             : ticket.fallback.price + ' · ' + ticket.fallback.booking;
         };
         updatePrice();

@@ -100,10 +100,10 @@ test('Dreams overrides the feed price, closes online at midnight and shows only 
   const listing = event({title:'MESTO Dreams',date:'2026-12-27',start:'2026-12-27T16:00:00+07:00',end:'2026-12-28T02:00:00+07:00',price:'฿800',booking:'Online Tickets'});
   for(const input of [[], [listing]]) {
     for (const [time,expected] of [
-      ['2026-12-26T23:59:59', /Early Bird ฿500 online through 26 Dec.*฿800 at the door only.*16:00/],
-      ['2026-12-27T00:00:00', /^฿800 at the door only.*Online sales closed/],
-      ['2026-12-27T15:59:59', /^฿800 at the door only.*Online sales closed/],
-      ['2026-12-27T16:00:00', /^฿800 at the door.*Online sales closed/],
+      ['2026-12-26T23:59:59', /Early Bird ฿500 online through 26 Dec.*free entry 16:00–18:00.*฿800 at the door only/],
+      ['2026-12-27T00:00:00', /^Free entry 16:00–18:00.*฿800 at the door only from 18:00.*Online sales closed/],
+      ['2026-12-27T15:59:59', /^Free entry 16:00–18:00.*฿800 at the door only from 18:00.*Online sales closed/],
+      ['2026-12-27T16:00:00', /^Free entry 16:00–18:00.*฿800 at the door only from 18:00.*Online sales closed/],
     ]) {
       const cards = await render(input, time + '+07:00');
       assert.equal(cards.length, 1);
