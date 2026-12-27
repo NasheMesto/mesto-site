@@ -46,21 +46,37 @@ export function changeAura(previous, kind) {
   return describeAura({ brush, color, name: `${brushNames[brush]} · ${shade}` });
 }
 
+export const FESTIVAL_START = Date.parse('2026-12-27T16:00:00+07:00');
+
+export function drawingHistory(events, startAt) {
+  if (!startAt) return events;
+  const current = events.filter(e => e.time >= startAt);
+  // A guest may keep drawing with a brush picked before opening.
+  // Carry only the brush metadata needed to replay new strokes.
+  const needed = new Set(current.filter(e => e.type === 'points').map(e => e.session));
+  const carried = events.filter(e => e.type === 'join' && e.time < startAt && needed.has(e.session))
+    .map(e => ({...e, time:startAt}));
+  return carried.concat(current);
+}
 export function runtimeConfig(env = process.env, dataRoot = path.join(root, 'data')) {
   const world = env.DREAMS_WORLD || (env.DREAMS_TEST_MODE === '1' ? 'sandbox' : 'event');
   if (!['sandbox', 'event'].includes(world)) throw new Error('DREAMS_WORLD must be sandbox or event');
-  return { world, testMode: world === 'sandbox' && env.DREAMS_TEST_MODE !== '0', dataDir: path.join(dataRoot, world) };
+  return { world, startAt: world === 'event' ? FESTIVAL_START : 0, testMode: world === 'sandbox' && env.DREAMS_TEST_MODE !== '0', dataDir: path.join(dataRoot, world) };
 }
 export function liveEvents(events, now = Date.now()) {
   const recent = events.filter(e => e.type === 'points' && e.time > now - 600000);
   const needed = new Set(recent.map(e => e.session));
   return events.filter(e => e.type === 'join' ? needed.has(e.session) || e.until > now || (e.until === null && e.time > now - 120000) : e.type === 'points' && e.time > now - 600000);
 }
-export function createDreams({ testMode = false, world = testMode ? 'sandbox' : 'event', dataDir = path.join(root, 'data', world), duration = 0, cooldown = 0, imageClassifier, translationRequest } = {}) {
+export function createDreams({ startAt = 0, testMode = false, world = testMode ? 'sandbox' : 'event', dataDir = path.join(root, 'data', world), duration = 0, cooldown = 0, imageClassifier, translationRequest } = {}) {
   mkdirSync(dataDir, { recursive: true });
   const journal = path.join(dataDir, 'events.jsonl');
-  const notes = new NotesStore(path.join(dataDir, 'notes.jsonl'), { testMode });
   const noteClients = new Set();
+  const announceEpoch = (res, epoch) => res.write('event: epoch\ndata: ' + epoch + '\n\n');
+  const notes = new NotesStore(path.join(dataDir, 'notes.jsonl'), {
+    testMode, startAt,
+    onStart(epoch) { for (const res of noteClients) announceEpoch(res, epoch); }
+  });
   const images=new ImageNotes(dataDir,{classify:imageClassifier}), translations=new NoteTranslations(path.join(dataDir,'translations.jsonl'),{request:translationRequest});
   const moveRate=new Map(), noteJobs=new Map(), translationRate=new Map(), loginRate=new Map();
   const broadcastNote=note=>{for(const viewer of noteClients)viewer.write(`id: ${note.id}\ndata: ${JSON.stringify(note)}\n\n`);};
@@ -97,6 +113,7 @@ export function createDreams({ testMode = false, world = testMode ? 'sandbox' : 
     return event;
   }
   const server = http.createServer(async (req, res) => {
+    notes.advance();
     const url = new URL(req.url, 'http://localhost');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'same-origin');
@@ -114,6 +131,7 @@ export function createDreams({ testMode = false, world = testMode ? 'sandbox' : 
         body = JSON.parse(Buffer.concat(parts).toString('utf8'));
         if (!body || typeof body !== 'object' || Array.isArray(body)) return json(400, { error: 'invalid_json' });
       } catch { return json(400, { error: 'invalid_json' }); }
+      notes.advance();
       if(url.pathname==='/api/notes/move'){
         const device=cookieFor(req,res),now=Date.now(),recent=(moveRate.get(device)||[]).filter(t=>now-t<10000);if(recent.length>=20)return json(429,{error:'move_rate'});recent.push(now);moveRate.set(device,recent);
         let result;try{result=notes.move(device,body);}catch{return json(503,{error:'notes_unavailable'});}
@@ -127,6 +145,7 @@ export function createDreams({ testMode = false, world = testMode ? 'sandbox' : 
       }
       if(url.pathname==='/api/notes/review/approve'){
         if(!reviewAllowed())return json(401,{error:'unauthorised'});const entry=images.entries.get(body.id);if(!entry)return json(404,{error:'not_found'});
+        if (notes.epoch && entry.time < notes.epoch) return json(409,{error:'before_start'});
         const result=notes.submit(entry.device,{requestId:entry.requestId,text:entry.text,appearance:entry.appearance,image:entry.id},{force:true});
         if(result.status===201)broadcastNote(result.note);if(result.status<300&&!entry.approved)images.approved(entry.id);return json(result.status,result);
       }
@@ -148,6 +167,8 @@ export function createDreams({ testMode = false, world = testMode ? 'sandbox' : 
             try{const image=await images.inspect(body.image,device);if(image.review){images.archive(device,body,image);return {status:202,queued:true,state};}clean.image=image.id;}
             catch(error){return {status:error.message==='image_format'||error.message==='format'?400:503,error:error.message,state};}
           }
+          notes.advance();
+          if (state.epoch !== notes.epoch) return {status:409,error:'before_start'};
           try{const r=notes.submit(device,clean);if(r.status===201)broadcastNote(r.note);return r;}catch{return {status:503,error:'notes_unavailable'};}
         })();
         noteJobs.set(key,task);try{const result=await task;return json(result.status,result);}finally{noteJobs.delete(key);}
@@ -195,16 +216,20 @@ export function createDreams({ testMode = false, world = testMode ? 'sandbox' : 
     if (['/api/landing', '/api/config', '/api/bootstrap'].includes(url.pathname)) {
       const visitor = url.pathname === '/api/config' ? visitorCookie(req) : cookieFor(req, res);
       const active = visitors.get(visitor), serverTime = Date.now();
-      return json(200, { world, testMode, cooldown: duration && !testMode ? cooldown : 0, duration, unlimited: !duration, decay: field.advance(serverTime),
+      return json(200, { world, startAt, testMode, cooldown: duration && !testMode ? cooldown : 0, duration, unlimited: !duration, decay: field.advance(serverTime),
         ...(url.pathname === '/api/bootstrap' ? { serverTime, session: isActive(active) ? active : null, retryAt: duration && !testMode && active ? active.until + cooldown : 0 } : {}) });
     }
     if (url.pathname === '/api/notes') {
       const device = cookieFor(req, res), before = Number(url.searchParams.get('before'));
       return json(200, { ...notes.page(before > 0 ? before : Infinity), ownedIds:notes.ownedIds(device), state: notes.state(device), world, testMode, limit: 240 });
     }
+    if (url.pathname === '/api/notes/history') {
+      return json(200, {startAt, serverTime:Date.now(), events:startAt && !notes.epoch ? [] : notes.timeline});
+    }
     if (url.pathname === '/api/notes/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' }); res.flushHeaders();
       const after = Number(req.headers['last-event-id'] || url.searchParams.get('after') || 0);
+      if (startAt) announceEpoch(res, notes.epoch);
       for (const note of notes.page().notes) if (note.id > after) res.write(`id: ${note.id}\ndata: ${JSON.stringify(note)}\n\n`);
       res.write(`event: layout\ndata: ${JSON.stringify(notes.notes.filter(n=>n.position).map(n=>({id:n.id,position:n.position})))}\n\n`);
       noteClients.add(res); req.on('close', () => noteClients.delete(res)); return;
@@ -235,8 +260,10 @@ export function createDreams({ testMode = false, world = testMode ? 'sandbox' : 
       return;
     }
     if (url.pathname === '/api/history') {
-      if (!/\bgzip\b/.test(req.headers['accept-encoding'] || '')) return json(200, { events, auras });
-      const body = JSON.stringify({ events, auras });
+      const history = { events:drawingHistory(events, startAt), auras, startAt };
+      if (startAt) history.serverTime = Date.now();
+      if (!/\bgzip\b/.test(req.headers['accept-encoding'] || '')) return json(200, history);
+      const body = JSON.stringify(history);
       gzip(body, { level: 3 }, (error, packed) => {
         if (res.destroyed) return;
         if (error) return json(500, { error: 'history_compression' });
@@ -245,13 +272,22 @@ export function createDreams({ testMode = false, world = testMode ? 'sandbox' : 
       });
       return;
     }
-    if (url.pathname === '/api/health') return json(200, { ok: true, world, viewers: clients.size, events: events.length, coverage: field.coverage, fadeRate: field.rate });
-    const files = { '/notes-board.js':'notes-board.js', '/notes/review':'notes-review.html','/notes-review.js':'notes-review.js', '/i18n.js':'i18n.js','/translations.js':'translations.js','/languages.css':'languages.css', '/paper-linen-v2.png':'paper-linen-v2.png', '/paper-linen.png':'paper-linen.png', '/notes': 'notes.html', '/note-appearance.js': 'note-appearance.js', '/notes-layout.js': 'notes-layout.js', '/notes.js': 'notes.js', '/notes.css': 'notes.css', '/': 'index.html', '/wall': 'index.html', '/replay': 'index.html', '/app.js': 'app.js', '/brushes.js': 'brushes.js', '/view.js': 'view.js', '/delivery.js': 'delivery.js', '/smoothing.js': 'smoothing.js', '/fading.js': 'fading.js', '/history.js': 'history.js', '/style.css': 'style.css' };
+    if (url.pathname === '/api/health') return json(200, { ok: true, world, startAt, festivalLive: !!notes.epoch, viewers: clients.size, events: events.length, coverage: field.coverage, fadeRate: field.rate });
+    const files = { '/notes/replay':'notes.html', '/notes-replay.js':'notes-replay.js', '/notes-board.js':'notes-board.js', '/notes/review':'notes-review.html','/notes-review.js':'notes-review.js', '/i18n.js':'i18n.js','/translations.js':'translations.js','/languages.css':'languages.css', '/paper-linen-v2.png':'paper-linen-v2.png', '/paper-linen.png':'paper-linen.png', '/notes': 'notes.html', '/note-appearance.js': 'note-appearance.js', '/notes-layout.js': 'notes-layout.js', '/notes.js': 'notes.js', '/notes.css': 'notes.css', '/': 'index.html', '/wall': 'index.html', '/replay': 'index.html', '/app.js': 'app.js', '/brushes.js': 'brushes.js', '/view.js': 'view.js', '/delivery.js': 'delivery.js', '/smoothing.js': 'smoothing.js', '/fading.js': 'fading.js', '/history.js': 'history.js', '/style.css': 'style.css' };
     const file = files[url.pathname];
     if (!file) return json(404, { error: 'not_found' });
     res.writeHead(200, { 'Content-Type': file.endsWith('.png') ? 'image/png' : file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
     res.end(readFileSync(path.join(root, 'public', file)));
   });
+  let openingTimer;
+  function scheduleOpening() {
+    notes.advance();
+    if (startAt && !notes.epoch) {
+      openingTimer = setTimeout(scheduleOpening, Math.max(1, Math.min(86400000, startAt - Date.now())));
+      openingTimer.unref();
+    }
+  }
+  scheduleOpening();
   const heartbeat = setInterval(() => {
     for (const res of noteClients) { if (res.writableLength > 2e6) { noteClients.delete(res); res.destroy(); } else res.write(': heartbeat\n\n'); }
     for (const res of clients) { if (res.writableLength > 2e6) { clients.delete(res); res.destroy(); } else res.write(': heartbeat\n\n'); }
@@ -270,7 +306,7 @@ export function createDreams({ testMode = false, world = testMode ? 'sandbox' : 
     }
   }, 1000);
   decayTimer.unref();
-  server.on('close', () => { images.close(); clearInterval(heartbeat); clearInterval(decayTimer); });
+  server.on('close', () => { clearTimeout(openingTimer); images.close(); clearInterval(heartbeat); clearInterval(decayTimer); });
   return server;
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -704,7 +704,9 @@ async function seekHistory(time) {
   if (run !== replayRun) return;
   replayIndex = state.next; replaySeeking = false; replayLast = performance.now(); updateReplay();
 }
+let replayRetry;
 async function playHistory(refresh = false) {
+  clearTimeout(replayRetry);
   clearTimeout(seekTimer);
   $('play').disabled = true; $('replay-refresh').disabled = true;
   try {
@@ -712,12 +714,17 @@ async function playHistory(refresh = false) {
       $('replay-status').textContent = 'Загружаем память вечера…';
       const res = await fetch('/api/history'); if (!res.ok) throw new Error('history');
       const data = await res.json(); replayEvents = data.events;
-      if (!replayEvents.some(event => event.type === 'points')) { $('replay-status').textContent = 'Сон только начинается — первые рисунки скоро появятся.'; return; }
-      replayStart = replayEvents[0].time; replayEnd = replayEvents.at(-1).time + 4000;
+      if (!replayEvents.some(event => event.type === 'points')) {
+        $('replay-status').textContent = data.serverTime < data.startAt ? 'Начало 27 декабря в 16:00 по Бангкоку.' : 'Сон только начинается — первые рисунки скоро появятся.';
+        replayRetry = setTimeout(() => playHistory(true), Math.max(10000, data.startAt - data.serverTime || 0));
+        return;
+      }
+      replayStart = data.startAt || replayEvents[0].time; replayEnd = replayEvents.at(-1).time + 4000;
       $('replay-start').textContent = eveningTime(replayStart); $('replay-end').textContent = eveningTime(replayEnd);
       $('replay-seek').disabled = false; $('replay-pause').disabled = false;
     }
-    replayPaused = false; await seekHistory(replayStart);
+    const firstInk = replayEvents.find(e => e.type === 'points').time;
+    replayPaused = false; await seekHistory(Math.max(replayStart, firstInk - 3000));
   } catch { $('replay-status').textContent = 'Не получилось загрузить историю. Нажми «Обновить историю» ещё раз.'; }
   finally { $('play').disabled = false; $('replay-refresh').disabled = false; }
 }

@@ -3,6 +3,19 @@ import { NOTE_COLORS, NOTE_TEXTURES, NOTE_FONTS, normalizeNoteAppearance, noteAp
 import { BOARD_WIDTH,NOTES_HEIGHT,NOTES_TOP,createNotesBoard,positionPixels } from './notes-board.js';
 import { notePlacement } from './notes-layout.js';
 const $ = id => document.getElementById(id);
+const replay = location.pathname === '/notes/replay';
+document.body.classList.toggle('notes-replay', replay);
+let epoch = 0, openingTimer;
+function clearBoard() {
+  $('read-note').close(); activeNote = null; readVersion++;
+  $('notes').replaceChildren(); cards.clear(); seen.clear(); positions.clear(); ownedIds.clear();
+  oldest = Infinity; $('older').hidden = true; $('empty').hidden = replay;
+}
+function changeEpoch(next) {
+  if (!(next > epoch)) return;
+  epoch = next; clearTimeout(openingTimer); clearBoard();
+  retryAt = 0; nextMinutes = 1; updateTimer();
+}
 const seen = new Set(), cards = new Map(), ownedIds=new Set(), positions=new Map(), pendingMoves=new Map(); let retryAt = 0, timeOffset = 0, sending = false, testMode = false, nextMinutes = 1, source, oldest = Infinity;
 const draftKey = 'dreams-note-draft', requestKey = 'dreams-note-request';
 let requestId = null, imageData=null, activeNote=null, readVersion=0;
@@ -73,7 +86,7 @@ function readNote(note) {
   $('read-note').showModal();
 }
 function addNote(note, animate = false) {
-  if (seen.has(note.id)) return; seen.add(note.id); oldest = Math.min(oldest, note.id);
+  if (note.time < epoch || seen.has(note.id)) return; seen.add(note.id); oldest = Math.min(oldest, note.id);
   const card = document.createElement('article'); card.className = 'note' + (note.text.length > 110 || note.text.split('\n').length > 4 ? ' long' : '') + (animate ? ' new' : ''); card.dataset.id = note.id;
   card.tabIndex = 0; card.setAttribute('role', 'button'); card.setAttribute('aria-label', 'Прочитать записку: ' + note.text.slice(0, 70));
   const text = document.createElement('p'); text.textContent = note.text;
@@ -108,6 +121,12 @@ async function load(older = false) {
   try {
     const res = await fetch('/api/notes' + (older && Number.isFinite(oldest) ? `?before=${oldest}` : ''), {signal:AbortSignal.timeout(12000)});
     if (!res.ok) throw new Error('load'); const data = await res.json();
+    if (data.state.epoch < epoch) return;
+    changeEpoch(data.state.epoch);
+    if (data.state.startAt && !epoch) {
+      clearTimeout(openingTimer);
+      openingTimer = setTimeout(() => load(), Math.max(50, data.state.startAt - data.state.serverTime + 50));
+    }
     ownedIds.clear();for(const id of data.ownedIds||[])ownedIds.add(id);for(const entry of cards.values())positionCard(entry.card,entry.note);
     testMode = data.testMode; updateState(data.state); for (const note of data.notes) addNote(note);
     $('older').hidden = !data.hasMore || oldest === 1; $('empty').hidden = seen.size > 0; $('add').disabled = false;
@@ -118,6 +137,10 @@ async function load(older = false) {
 }
 function connect() {
   source = new EventSource('/api/notes/events?after=' + Math.max(0, ...seen));
+  source.addEventListener('epoch', event => {
+    const next = Number(event.data);
+    if (next > epoch) { changeEpoch(next); load(); }
+  });
   source.onmessage = event => { try { addNote(JSON.parse(event.data), true); } catch {} };
   source.addEventListener('move',event=>{try{applyPosition(JSON.parse(event.data));}catch{}});
   source.addEventListener('layout',event=>{try{for(const change of JSON.parse(event.data))applyPosition(change);}catch{}});
@@ -136,7 +159,15 @@ $('note-form').onsubmit = async event => {
   requestId ||= crypto.randomUUID(); try { sessionStorage.setItem(requestKey, requestId); } catch {}
   try {
     const res = await fetch('/api/notes', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestId,text:$('message').value,appearance,...(imageData?{image:imageData}:{})}),signal:AbortSignal.timeout(60000)});
-    const data = await res.json(); updateState(data.state);
+    const data = await res.json();
+    if (data.state?.epoch > epoch) changeEpoch(data.state.epoch);
+    if (data.error === 'before_start' || data.state?.epoch < epoch) {
+      requestId = null;
+      try { sessionStorage.removeItem(requestKey); } catch {}
+      $('send-status').textContent = 'Стена обновилась. Отправь записку ещё раз.';
+      return;
+    }
+    updateState(data.state);
     if (res.status === 429) { $('send-status').textContent = 'Немного подожди — записка сохранена в черновике.'; return; }
     if(data.queued){$('message').value='';clearImage();requestId=null;try{sessionStorage.removeItem(draftKey);sessionStorage.removeItem(requestKey);}catch{}$('compose').close();$('connection').textContent='Картинка отправлена на проверку организатору.';return;}
     if (!res.ok) { $('send-status').textContent = data.error?.startsWith('image_')||data.error==='format'?'Не удалось проверить картинку. Попробуй позже.':res.status === 400 ? 'Записка должна содержать от 1 до 240 знаков и не больше 8 строк.' : 'Пока не получилось отправить. Попробуй ещё раз.'; return; }
@@ -172,5 +203,11 @@ $('translate-note').onclick=async()=>{
 };
 window.addEventListener('dreams-language',()=>{for(const entry of cards.values())positionCard(entry.card,entry.note);});
 window.addEventListener('pagehide', () => { source?.close(); source = null; });
-window.addEventListener('pageshow', event => { if (event.persisted) load(); });
-setInterval(updateTimer, 1000); updateTimer(); load();
+if (replay) {
+  const { startReplay } = await import('./notes-replay.js');
+  startReplay({board, clearBoard, addNote, applyPosition});
+} else {
+  window.addEventListener('pageshow', event => { if (event.persisted) load(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !epoch) load(); });
+  setInterval(updateTimer, 1000); updateTimer(); load();
+}

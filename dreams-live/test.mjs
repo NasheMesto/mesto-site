@@ -592,3 +592,80 @@ test('only the owning browser may move notes, shared positions survive restart a
  assert.equal((await(await fetch(base+'/api/history')).json()).events.length,0);
  }finally{await stop();rmSync(dir,{recursive:true,force:true});}
 });
+
+test('Bangkok opening is a single instant and applies only to the event', () => {
+  const config = runtimeConfig({DREAMS_WORLD:'event'});
+  assert.equal(new Date(config.startAt).toISOString(), '2026-12-27T09:00:00.000Z');
+  assert.equal(runtimeConfig({DREAMS_WORLD:'sandbox'}).startAt, 0);
+});
+
+test('opening resets cooldown, retires retries, preserves ids and movement history across restart', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'dreams-start-'));
+  try {
+    const file = path.join(dir,'notes.jsonl');
+    let now = 999, resets = 0;
+    const config = {startAt:1000,now:()=>now,onStart:()=>resets++};
+    const store = new NotesStore(file,config);
+    const old = {requestId:randomUUID(), text:'before'};
+    assert.equal(store.submit('guest',old).status,201);
+    assert.equal(store.page().total,1);
+    const archived = readFileSync(file,'utf8');
+    now++;
+    assert.equal(store.page().total,0);
+    assert.equal(store.submit('guest',old).status,409);
+    assert.equal(store.submit('guest',{requestId:randomUUID(),text:'after'}).note.id,2);
+    assert.equal(store.move('guest',{id:1,position:{x:0,y:1}}).status,404);
+    for (const x of [0.1,0.8]) {
+      now++;
+      assert.equal(store.move('guest',{id:2,position:{x,y:0}}).status,200);
+    }
+    assert.equal(resets,1);
+    const recovered = new NotesStore(file,config);
+    assert.equal(recovered.page().total,1);
+    assert.equal(recovered.page().notes[0].position.x,.8);
+    assert.equal(recovered.submit('guest',old).status,409);
+    assert.deepEqual(recovered.timeline,store.timeline);
+    assert.deepEqual(recovered.timeline.map(e=>e.position?.x),[undefined,.1,.8]);
+    assert.equal(JSON.stringify(recovered.timeline).includes('guest'),false);
+    assert.ok(readFileSync(file,'utf8').startsWith(archived));
+  } finally { rmSync(dir,{recursive:true,force:true}); }
+});
+
+test('live cutover broadcasts to an open wall and replays only festival activity, including a carried brush', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'dreams-live-start-'));
+  const startAt = Date.now()+1300;
+  const server = createDreams({dataDir:dir,startAt});
+  await new Promise(r=>server.listen(0,'127.0.0.1',r));
+  const base = 'http://127.0.0.1:'+server.address().port;
+  const request = async (path, body) => (await fetch(base+'/api/'+path,body ?
+    {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)} : {})).json();
+  const abort = new AbortController();
+  try {
+    const {token} = await request('join',{});
+    const ink = seq => request('points',{token,seq,points:[[.2,.3,1],[.4,.5,2]]});
+    await ink(1);
+    await request('notes',{requestId:randomUUID(),text:'pre-festival'});
+    assert.equal((await request('notes')).total,1);
+    assert.deepEqual((await request('notes/history')).events,[]);
+    assert.deepEqual((await request('history')).events,[]);
+    const stream = await fetch(base+'/api/notes/events',{signal:AbortSignal.any([abort.signal,AbortSignal.timeout(5000)])});
+    const reader = stream.body.getReader();
+    let received = '';
+    while (!received.includes('event: epoch\ndata: '+startAt)) received += new TextDecoder().decode((await reader.read()).value);
+    assert.match(received,/pre-festival/);
+    abort.abort();
+    assert.equal((await request('notes')).total,0);
+    await ink(2);
+    const after = await request('history');
+    assert.deepEqual(after.events.map(e=>e.type),['join','points']);
+    assert.equal(after.events[1].seq,2);
+    assert.ok(after.events.every(e=>e.time>=startAt));
+    const plain = await (await fetch(base+'/api/history',{headers:{'Accept-Encoding':'identity'}})).json();
+    assert.deepEqual(plain.events,after.events);
+    await request('notes',{requestId:randomUUID(),text:'festival'});
+    const replay = await request('notes/history');
+    assert.deepEqual(replay.events.map(e=>e.text),['festival']);
+    assert.doesNotMatch(JSON.stringify(replay),/requestId|device|pre-festival/);
+    assert.equal((await fetch(base+'/notes/replay')).status,200);
+  } finally { abort.abort(); server.closeAllConnections(); await new Promise(r=>server.close(r)); rmSync(dir,{recursive:true,force:true}); }
+});
