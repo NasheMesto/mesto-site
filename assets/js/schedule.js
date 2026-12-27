@@ -130,6 +130,8 @@
     host.replaceChildren(fragment);
     updateControls();
     if (!active.length) host.append(element('p', 'Next week’s lineup is on its way. Check back Monday, or visit our Todo.Today channel for the latest announcements.'));
+    const nextEnd = Math.min(...active.map(event => Date.parse(event.end || `${event.date}T23:59:59+07:00`)));
+    if (Number.isFinite(nextEnd)) window.setTimeout(() => renderEvents(events), Math.min(nextEnd - now + 50, 2147483647));
   }
   fetch('data/events.json', { cache: 'no-cache' }).then(r => {
     if (!r.ok) throw new Error('Schedule unavailable');

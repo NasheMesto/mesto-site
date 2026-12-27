@@ -1,68 +1,8 @@
 {
   "source": "https://todo.today/c/mesto-nashe-mesto/",
-  "updatedAt": "2026-12-21T01:52:08.140Z",
+  "updatedAt": "2026-12-27T05:01:17.869Z",
   "timezone": "Asia/Bangkok",
   "events": [
-    {
-      "id": 258582,
-      "title": "Sketch It Easy: Quick Life Drawing w/ Anastasia Kraseva",
-      "start": "2026-12-21T20:00:00+07:00",
-      "end": "2026-12-21T22:30:00+07:00",
-      "date": "2026-12-21",
-      "time": "8:00 PM – 10:30 PM",
-      "price": "Donation · Suggested ฿200",
-      "booking": "Drop-in",
-      "url": "https://todo.today/koh-phangan/2026/12/21/sketch-it-easy-quick-life-drawing-2",
-      "image": "https://todo.today/wp-content/uploads/event-gallery/images/2026/12/todo-today-koh-phangan-sketch-it-easy-quick-life-drawing-2-1-thumb.jpg"
-    },
-    {
-      "id": 258583,
-      "title": "Music from Crystal Island by Ross Cinema. Cinematic Sound Design and Bass w/ Ross Cinema",
-      "start": "2026-12-22T18:00:00+07:00",
-      "end": "2026-12-22T22:00:00+07:00",
-      "date": "2026-12-22",
-      "time": "6:00 PM – 10:00 PM",
-      "price": "Free",
-      "booking": "Walk-in",
-      "url": "https://todo.today/koh-phangan/2026/12/22/music-from-crystal-island-by-ross-cinema-cinematic-sound-design-and-bass-1",
-      "image": "https://todo.today/wp-content/uploads/event-gallery/images/2026/12/todo-today-koh-phangan-music-from-crystal-island-by-ross-cinema-cinematic-sound-design-and-bass-1-1-thumb.jpg"
-    },
-    {
-      "id": 258584,
-      "title": "Easy Shibari w/ Biboux",
-      "start": "2026-12-22T19:00:00+07:00",
-      "end": "2026-12-22T21:00:00+07:00",
-      "date": "2026-12-22",
-      "time": "7:00 PM – 9:00 PM",
-      "price": "Donation",
-      "booking": "Drop-in",
-      "url": "https://todo.today/koh-phangan/2026/12/22/easy-shibari-2",
-      "image": "https://todo.today/wp-content/uploads/event-gallery/images/2026/12/todo-today-koh-phangan-easy-shibari-2-1-thumb.jpg"
-    },
-    {
-      "id": 258585,
-      "title": "Music Jam w/ Galactic Voices",
-      "start": "2026-12-23T20:00:00+07:00",
-      "end": "2026-12-23T23:00:00+07:00",
-      "date": "2026-12-23",
-      "time": "8:00 PM – 11:00 PM",
-      "price": "Donation",
-      "booking": "Walk-in",
-      "url": "https://todo.today/koh-phangan/2026/12/23/music-jam-38",
-      "image": "https://todo.today/wp-content/uploads/event-gallery/images/2026/12/todo-today-koh-phangan-music-jam-38-1-thumb.jpg"
-    },
-    {
-      "id": 258586,
-      "title": "Tristes Tropiques - A Brutalist Christmas Eve: Psychedelic Jazz w/ Timothy Luan",
-      "start": "2026-12-24T20:00:00+07:00",
-      "end": "2026-12-24T22:00:00+07:00",
-      "date": "2026-12-24",
-      "time": "8:00 PM – 10:00 PM",
-      "price": "Donation",
-      "booking": "Walk-in",
-      "url": "https://todo.today/koh-phangan/2026/12/24/tristes-tropiques-a-brutalist-christmas-eve-psychedelic-jazz",
-      "image": "https://todo.today/wp-content/uploads/event-gallery/images/2026/12/todo-today-koh-phangan-tristes-tropiques-a-brutalist-christmas-eve-psychedelic-jazz-1-thumb.jpg"
-    },
     {
       "id": 244142,
       "title": "Mesto Dreams: Christmas & New Year Art Festival",
@@ -74,6 +14,102 @@
       "booking": "Online Tickets",
       "url": "https://todo.today/koh-phangan/2026/12/27/mesto-dreams-christmas-new-year-art-festival",
       "image": "https://todo.today/wp-content/uploads/event-gallery/images/2026/11/todo-today-koh-phangan-mesto-dreams-christmas-new-year-art-festival-1-thumb.jpg"
+    },
+    {
+      "id": 262204,
+      "title": "Sketch It Easy: Quick Life Drawing w/ Anastasia Kraseva",
+      "start": "2026-12-28T20:00:00+07:00",
+      "end": "2026-12-28T22:00:00+07:00",
+      "date": "2026-12-28",
+      "time": "8:00 PM – 10:00 PM",
+      "price": "Donation · Suggested ฿200",
+      "booking": "Drop-in",
+      "url": "https://todo.today/koh-phangan/2026/12/28/sketch-it-easy-quick-life-drawing-3",
+      "image": "https://todo.today/wp-content/uploads/event-gallery/images/2026/12/todo-today-koh-phangan-sketch-it-easy-quick-life-drawing-3-318478-thumb.jpg"
+    },
+    {
+      "id": 262205,
+      "title": "Music from Crystal Island by Ross Cinema. Cinematic Sound Design and Bass w/ Ross Cinema",
+      "start": "2026-12-29T18:00:00+07:00",
+      "end": "2026-12-29T22:00:00+07:00",
+      "date": "2026-12-29",
+      "time": "6:00 PM – 10:00 PM",
+      "price": "Free",
+      "booking": "Walk-in",
+      "url": "https://todo.today/koh-phangan/2026/12/29/music-from-crystal-island-by-ross-cinema-cinematic-sound-design-and-bass-2",
+      "image": "https://todo.today/wp-content/uploads/event-gallery/images/2026/12/todo-today-koh-phangan-music-from-crystal-island-by-ross-cinema-cinematic-sound-design-and-bass-2-318481-thumb.jpg"
+    },
+    {
+      "id": 262206,
+      "title": "Music Jam w/ Galactic Voices",
+      "start": "2026-12-30T20:00:00+07:00",
+      "end": "2026-12-30T23:30:00+07:00",
+      "date": "2026-12-30",
+      "time": "8:00 PM – 11:30 PM",
+      "price": "Donation",
+      "booking": "Walk-in",
+      "url": "https://todo.today/koh-phangan/2026/12/30/music-jam-40",
+      "image": "https://todo.today/wp-content/uploads/event-gallery/images/2026/12/todo-today-koh-phangan-music-jam-40-318483-thumb.jpg"
+    },
+    {
+      "id": 262207,
+      "title": "Easy New Year w/ Mesto",
+      "start": "2026-12-31T20:00:00+07:00",
+      "end": "2026-12-31T18:00:00.000Z",
+      "date": "2026-12-31",
+      "time": "8:00 PM – 1:00 AM",
+      "price": "Free",
+      "booking": "Walk-in",
+      "url": "https://todo.today/koh-phangan/2026/12/31/easy-new-year",
+      "image": "https://todo.today/wp-content/uploads/event-gallery/images/2026/12/todo-today-koh-phangan-easy-new-year-318484-thumb.jpg"
+    },
+    {
+      "id": 262208,
+      "title": "11 Min of Fame: Open Stage Night w/ Stasik & Aharon",
+      "start": "2026-12-31T21:00:00+07:00",
+      "end": "2026-12-31T23:00:00+07:00",
+      "date": "2026-12-31",
+      "time": "9:00 PM – 11:00 PM",
+      "price": "Donation",
+      "booking": "Walk-in",
+      "url": "https://todo.today/koh-phangan/2026/12/31/11-min-of-fame-open-stage-night-32",
+      "image": "https://todo.today/wp-content/uploads/event-gallery/images/2026/12/todo-today-koh-phangan-11-min-of-fame-open-stage-night-32-318487-thumb.jpg"
+    },
+    {
+      "id": 262215,
+      "title": "DJ Set by Tikit: Minimal Deep Grooves",
+      "start": "2027-01-01T20:00:00+07:00",
+      "end": "2027-01-01T22:00:00+07:00",
+      "date": "2027-01-01",
+      "time": "8:00 PM – 10:00 PM",
+      "price": "Free",
+      "booking": "Walk-in",
+      "url": "https://todo.today/koh-phangan/2027/01/01/dj-set-by-tikit-minimal-deep-grooves",
+      "image": "https://todo.today/wp-content/uploads/event-gallery/images/2026/12/todo-today-koh-phangan-dj-set-by-tikit-minimal-deep-grooves-318488-thumb.jpg"
+    },
+    {
+      "id": 262216,
+      "title": "Kinky Munches w/ Kate & Roy",
+      "start": "2027-01-02T16:00:00+07:00",
+      "end": "2027-01-02T19:00:00+07:00",
+      "date": "2027-01-02",
+      "time": "4:00 PM – 7:00 PM",
+      "price": "Donation",
+      "booking": "RSVP Required",
+      "url": "https://todo.today/koh-phangan/2027/01/02/kinky-munches",
+      "image": "https://todo.today/wp-content/uploads/event-gallery/images/2026/12/todo-today-koh-phangan-kinky-munches-318495-thumb.jpg"
+    },
+    {
+      "id": 262240,
+      "title": "New Year Movie Night: Tokyo Godfathers, 2003",
+      "start": "2027-01-03T20:00:00+07:00",
+      "end": "2027-01-03T23:00:00+07:00",
+      "date": "2027-01-03",
+      "time": "8:00 PM – 11:00 PM",
+      "price": "Donation",
+      "booking": "Walk-in",
+      "url": "https://todo.today/koh-phangan/2027/01/03/new-year-movie-night-tokyo-godfathers-2003",
+      "image": "https://todo.today/wp-content/uploads/event-gallery/images/2026/12/todo-today-koh-phangan-new-year-movie-night-tokyo-godfathers-2003-318522-thumb.jpg"
     }
   ]
 }

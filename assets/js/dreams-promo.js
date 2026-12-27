@@ -1,7 +1,8 @@
 /* Shared public event announcement. It expires at the event's actual end. */
 (() => {
  'use strict';
- if(Date.now() >= Date.parse('2026-12-28T02:00:00+07:00') || location.pathname.endsWith('/dreams-2026-12-27.html'))return;
+ const endsAt=Date.parse('2026-12-28T02:00:00+07:00');
+ if(Date.now() >= endsAt || location.pathname.endsWith('/dreams-2026-12-27.html'))return;
  const content=document.querySelector('#main,main');
  if(!content||document.getElementById('mesto-dreams-promo'))return;
  const lang=new URLSearchParams(location.search).get('lang')||document.documentElement.lang;
@@ -26,6 +27,21 @@
  text.append(title,detail,meta);const cta=document.createElement('span');cta.className='dreams-promo-cta';cta.textContent=copy[2];
  link.append(date,image,text,cta);
  const hero=document.querySelector('.home-page .hero-layout');
+ const expirePromo=()=>{
+  const remaining=endsAt-Date.now();
+  if(remaining>0){setTimeout(expirePromo,Math.min(remaining,2147483647));return;}
+  link.remove();
+  hero?.classList.remove('has-dreams-promo');
+  document.querySelectorAll('.dreams-compact-header,.dreams-compact-logo').forEach(element=>{
+   element.classList.remove('dreams-compact-header','dreams-compact-logo');
+  });
+  document.removeEventListener('visibilitychange',checkExpiry);
+  window.removeEventListener('pageshow',checkExpiry);
+ };
+ const checkExpiry=()=>{if(Date.now()>=endsAt)expirePromo();};
+ document.addEventListener('visibilitychange',checkExpiry);
+ window.addEventListener('pageshow',checkExpiry);
+ expirePromo();
  if(hero){hero.classList.add('has-dreams-promo');hero.append(link);return;}
  // Every inner page places its announcement beside the centred MESTO logo.
  const header=document.querySelector('.event-header-layout, .page > header, .ticket-header');
