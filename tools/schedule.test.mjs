@@ -76,12 +76,12 @@ test('ball remains visible after midnight and disappears at its end', async () =
 });
 
 
-test('Dreams is the last upcoming card with the correct page, date and Early Bird price', async () => {
+test('Dreams is the last upcoming card with the correct page, date and final price', async () => {
  const cards=await render([event()], '2026-11-20T12:00:00+07:00');
  const card=cards.at(-1);
  assert.equal(card.children[1].href, 'events/dreams-2026-12-27.html');
  assert.equal(card.children[1].children[0].src,'assets/dreams/share-poster.png');
- assert.match(card.children[2].textContent,/Early Bird ฿500/);
+ assert.match(card.children[2].textContent,/฿800 .*15:30/);
 });
 test('Dreams feed listing replaces the fallback without duplication',async()=>{
  const dreams=event({title:'MESTO Dreams',date:'2026-12-27',start:'2026-12-27T16:00:00+07:00',end:'2026-12-28T02:00:00+07:00'});
@@ -96,12 +96,12 @@ test('Dreams remains after midnight, ends at 02:00, and survives an unavailable 
  const offline=await render([], '2026-11-20T12:00:00+07:00',true);assert.equal(offline.length,1);assert.equal(offline[0].children[1].href,'events/dreams-2026-12-27.html');
 });
 
-test('Dreams overrides the feed price, closes online at midnight and shows only the door price on event day', async () => {
+test('Dreams overrides the feed price, closes online at 15:30 and keeps the door price', async () => {
   const listing = event({title:'MESTO Dreams',date:'2026-12-27',start:'2026-12-27T16:00:00+07:00',end:'2026-12-28T02:00:00+07:00',price:'฿800',booking:'Online Tickets'});
   for(const input of [[], [listing]]) {
     for (const [time,expected] of [
-      ['2026-12-26T23:59:59', /Early Bird ฿500 online through 26 Dec.*free entry 16:00–18:00.*฿800 at the door only/],
-      ['2026-12-27T00:00:00', /^Free entry 16:00–18:00.*฿800 at the door only from 18:00.*Online sales closed/],
+      ['2026-12-27T15:29:59', /฿800 .*15:30.*Free entry 16:00–18:00.*฿800 at the door/],
+      ['2026-12-27T15:30:00', /^Free entry 16:00–18:00.*฿800 at the door only from 18:00.*Online sales closed/],
       ['2026-12-27T15:59:59', /^Free entry 16:00–18:00.*฿800 at the door only from 18:00.*Online sales closed/],
       ['2026-12-27T16:00:00', /^Free entry 16:00–18:00.*฿800 at the door only from 18:00.*Online sales closed/],
     ]) {

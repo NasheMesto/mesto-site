@@ -19,15 +19,15 @@ test('Dreams production assets exist and payment points to its dedicated manager
  assert.match(html,/Salem Witches/);assert.match(html,/Lu &amp; Nata/);assert.doesNotMatch(html,/Lu Maria/);
 });
 
-test('Dreams shows both prices on the cover and in booking without preview controls',()=>{
+test('Dreams shows the final price and sale hours on the cover and in booking without preview controls',()=>{
  const hero=html.split('<a class="hero-fares"')[1].split('</a>')[0];
  const booking=html.split('<aside class="booking"')[1].split('</aside>')[0];
  for(const block of [hero,booking]){
-  assert.match(block,/฿500/);
+  assert.doesNotMatch(block,/฿500/);
   assert.match(block,/฿800/);
-  assert.match(block,/door only/i);
-  assert.match(block,/26 Dec/i);
-  assert.match(block,/27 Dec/i);
+  assert.match(block,/door/i);
+  assert.match(block,/15:30/);
+  assert.match(block,/18:00/);
  }
  assert.match(html,/data-t="checkoutReminder"[^<]*฿800/);
  assert.match(html,/assets\/dreams\/checkout\.js/);
