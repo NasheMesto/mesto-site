@@ -1,20 +1,8 @@
 {
   "source": "https://todo.today/c/mesto-nashe-mesto/",
-  "updatedAt": "2026-12-27T05:01:17.869Z",
+  "updatedAt": "2026-12-28T02:42:15.195Z",
   "timezone": "Asia/Bangkok",
   "events": [
-    {
-      "id": 244142,
-      "title": "Mesto Dreams: Christmas & New Year Art Festival",
-      "start": "2026-12-27T16:00:00+07:00",
-      "end": "2026-12-27T19:00:00.000Z",
-      "date": "2026-12-27",
-      "time": "4:00 PM – 2:00 AM",
-      "price": "฿800",
-      "booking": "Online Tickets",
-      "url": "https://todo.today/koh-phangan/2026/12/27/mesto-dreams-christmas-new-year-art-festival",
-      "image": "https://todo.today/wp-content/uploads/event-gallery/images/2026/11/todo-today-koh-phangan-mesto-dreams-christmas-new-year-art-festival-1-thumb.jpg"
-    },
     {
       "id": 262204,
       "title": "Sketch It Easy: Quick Life Drawing w/ Anastasia Kraseva",
@@ -98,6 +86,18 @@
       "booking": "RSVP Required",
       "url": "https://todo.today/koh-phangan/2027/01/02/kinky-munches",
       "image": "https://todo.today/wp-content/uploads/event-gallery/images/2026/12/todo-today-koh-phangan-kinky-munches-318495-thumb.jpg"
+    },
+    {
+      "id": 262722,
+      "title": "Human Rope Demonstration w/ Nashe Mesto",
+      "start": "2027-01-02T18:30:00+07:00",
+      "end": "2027-01-02T20:00:00+07:00",
+      "date": "2027-01-02",
+      "time": "6:30 PM – 8:00 PM",
+      "price": "Free",
+      "booking": "Walk-in",
+      "url": "https://todo.today/koh-phangan/2027/01/02/human-rope-demonstration",
+      "image": "https://todo.today/wp-content/uploads/event-gallery/images/2026/12/todo-today-koh-phangan-human-rope-demonstration-320600-thumb.jpg"
     },
     {
       "id": 262240,
